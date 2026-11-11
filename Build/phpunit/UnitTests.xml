@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!--
+    Unit test suite setup for EXT:campus_mails_connector.
+
+    Copied from typo3/testing-framework (Resources/Core/Build/UnitTests.xml) and adapted:
+    the test suite points to the extension's own Tests/Unit directory and the bootstrap
+    file lives next to this file.
+
+    Run via:
+        ./vendor/bin/phpunit -c packages/campus_mails_connector/Build/phpunit/UnitTests.xml
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.2/phpunit.xsd"
+         backupGlobals="true"
+         bootstrap="UnitTestsBootstrap.php"
+         cacheDirectory="../../.phpunit.cache"
+         colors="true"
+         displayDetailsOnTestsThatTriggerDeprecations="true"
+         displayDetailsOnTestsThatTriggerErrors="true"
+         displayDetailsOnTestsThatTriggerNotices="true"
+         displayDetailsOnTestsThatTriggerWarnings="true"
+         failOnDeprecation="true"
+         failOnEmptyTestSuite="true"
+         failOnNotice="true"
+         failOnRisky="true"
+         failOnWarning="true"
+         requireCoverageMetadata="false"
+>
+    <testsuites>
+        <testsuite name="campus_mails_connector unit tests">
+            <directory>../../Tests/Unit/</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>../../Classes/</directory>
+        </include>
+    </source>
+    <php>
+        <ini name="display_errors" value="1"/>
+        <env name="TYPO3_CONTEXT" value="Testing"/>
+    </php>
+</phpunit>

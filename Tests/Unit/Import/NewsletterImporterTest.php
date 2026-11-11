@@ -1,0 +1,286 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BrainAppeal\CampusMailsConnector\Tests\Unit\Import;
+
+use BrainAppeal\CampusMailsConnector\Import\ApiConnector;
+use BrainAppeal\CampusMailsConnector\Import\AssetDownloader;
+use BrainAppeal\CampusMailsConnector\Import\Exception\ApiAuthenticationException;
+use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
+use BrainAppeal\CampusMailsConnector\Import\ImportCursor;
+use BrainAppeal\CampusMailsConnector\Import\ImportOptions;
+use BrainAppeal\CampusMailsConnector\Import\NewsletterHtmlProcessor;
+use BrainAppeal\CampusMailsConnector\Import\NewsletterImporter;
+use BrainAppeal\CampusMailsConnector\Import\NewsletterWriter;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
+use Psr\Log\NullLogger;
+use TYPO3\CMS\Core\Resource\File;
+use TYPO3\CMS\Core\Resource\Folder;
+use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
+
+final class NewsletterImporterTest extends UnitTestCase
+{
+    private ApiConnector&MockObject $apiConnector;
+
+    private AssetDownloader&Stub $assetDownloader;
+
+    private NewsletterWriter&Stub $newsletterWriter;
+
+    private ImportCursor&MockObject $importCursor;
+
+    private NewsletterImporter $subject;
+
+    /**
+     * @var array<string, array<string, mixed>> newsletter details by "@id"
+     */
+    private array $details = [];
+
+    /**
+     * @var list<array{fields: array<string, mixed>, files: array<string, list<File>>}>
+     */
+    private array $createdRecords = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->apiConnector = $this->createMock(ApiConnector::class);
+        $this->apiConnector->method('fetchNewsletter')->willReturnCallback(
+            fn(ImportOptions $options, string $iri): ?array => $this->details[$iri] ?? null
+        );
+        $this->assetDownloader = self::createStub(AssetDownloader::class);
+        $this->assetDownloader->method('getFolder')->willReturn(self::createStub(Folder::class));
+        $this->newsletterWriter = self::createStub(NewsletterWriter::class);
+        $this->newsletterWriter->method('create')->willReturnCallback(
+            function (ImportOptions $options, array $fields, array $files): int {
+                $this->createdRecords[] = ['fields' => $fields, 'files' => $files];
+                return count($this->createdRecords);
+            }
+        );
+        $this->importCursor = $this->createMock(ImportCursor::class);
+        $this->subject = new NewsletterImporter(
+            $this->apiConnector,
+            $this->assetDownloader,
+            new NewsletterHtmlProcessor(),
+            $this->newsletterWriter,
+            $this->importCursor,
+            new NullLogger()
+        );
+    }
+
+    private static function createOptions(bool $full = false, int $limit = 0, ?\DateTimeImmutable $since = null): ImportOptions
+    {
+        return new ImportOptions('https://mails.example.org', 'secret', 5, '1:/campus_mails/', 0, $since, $full, $limit);
+    }
+
+    /**
+     * Registers a newsletter for the list and the detail view
+     *
+     * @param array<string, mixed> $detail
+     * @return array<string, mixed> list entry
+     */
+    private function addNewsletter(int $id, string $createdAt, array $detail = []): array
+    {
+        $item = [
+            '@id' => '/api/newsletters/' . $id,
+            'id' => $id,
+            'key' => 'key-' . $id,
+            'subject' => 'Newsletter ' . $id,
+            'createdAt' => $createdAt,
+            'dispatchedAt' => $createdAt,
+        ];
+        $this->details[$item['@id']] = array_merge($item, ['html' => '<p>Newsletter</p>', 'images' => [], 'attachments' => []], $detail);
+        return $item;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $items
+     */
+    private function setList(array $items, ?string $expectedCreatedAfter = null): void
+    {
+        $this->apiConnector->expects(self::once())->method('fetchNewsletterList')
+            ->with(self::isInstanceOf(ImportOptions::class), $expectedCreatedAfter)
+            ->willReturnCallback(static fn(): \Generator => yield from $items);
+    }
+
+    private function createFile(int $uid, string $publicUrl): File&Stub
+    {
+        $file = self::createStub(File::class);
+        $file->method('getUid')->willReturn($uid);
+        $file->method('getPublicUrl')->willReturn($publicUrl);
+        return $file;
+    }
+
+    #[Test]
+    public function newNewslettersAreCreatedAndTheCursorMovesToTheLastOne(): void
+    {
+        $this->importCursor->method('get')->willReturn('2026-11-01T00:00:00+01:00');
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true]);
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00'),
+            $this->addNewsletter(2, '2026-11-02T00:00:00+01:00'),
+            $this->addNewsletter(3, '2026-11-03T00:00:00+01:00'),
+        ], '2026-11-01T00:00:00+01:00');
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-03T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertSame(2, $result->created);
+        self::assertSame(1, $result->skipped);
+        self::assertSame(['key-2', 'key-3'], array_column(array_column($this->createdRecords, 'fields'), 'cm_import_key'));
+        self::assertSame('mails.example.org', $this->createdRecords[0]['fields']['cm_import_source']);
+    }
+
+    #[Test]
+    public function theCursorStopsBeforeTheFirstFailedNewsletter(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00'),
+            $this->addNewsletter(2, '2026-11-02T00:00:00+01:00', [
+                'images' => [['key' => 'a', 'url' => 'https://mails.example.org/mail/d/a/logo.png', 'hash' => 'abc']],
+            ]),
+            $this->addNewsletter(3, '2026-11-03T00:00:00+01:00'),
+        ]);
+        $this->assetDownloader->method('importFile')->willThrowException(new DownloadException('Download failed with HTTP 404.'));
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertSame(2, $result->created);
+        self::assertSame(1, $result->failed);
+        self::assertCount(1, $result->errors);
+    }
+
+    #[Test]
+    public function unavailableNewslettersAreSkippedWithoutBlockingTheCursor(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $item = $this->addNewsletter(1, '2026-11-01T00:00:00+01:00');
+        unset($this->details[$item['@id']]);
+        $this->setList([$item]);
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertSame(0, $result->created);
+        self::assertSame(1, $result->unavailable);
+    }
+
+    #[Test]
+    public function fullImportIgnoresTheCursorAndUsesTheStartDate(): void
+    {
+        $this->importCursor->method('get')->willReturn('2026-11-05T00:00:00+01:00');
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([], '2026-01-01T00:00:00+01:00');
+        $this->importCursor->expects(self::never())->method('set');
+
+        $result = $this->subject->run(self::createOptions(true, 0, new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
+
+        self::assertSame('2026-01-01T00:00:00+01:00', $result->createdAfter);
+    }
+
+    #[Test]
+    public function theLimitStopsTheImportBeforeTheNextNewNewsletter(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00'),
+            $this->addNewsletter(2, '2026-11-02T00:00:00+01:00'),
+        ]);
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions(false, 1));
+
+        self::assertSame(1, $result->created);
+        self::assertTrue($result->limitReached);
+    }
+
+    #[Test]
+    public function failedNewslettersCountForTheLimit(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $image = ['images' => [['key' => 'a', 'url' => 'https://mails.example.org/mail/d/a/logo.png']]];
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00', $image),
+            $this->addNewsletter(2, '2026-11-02T00:00:00+01:00', $image),
+            $this->addNewsletter(3, '2026-11-03T00:00:00+01:00', $image),
+        ]);
+        $this->assetDownloader->method('importFile')->willThrowException(new DownloadException('Download failed with HTTP 404.'));
+        $this->importCursor->expects(self::never())->method('set');
+
+        $result = $this->subject->run(self::createOptions(false, 2));
+
+        self::assertSame(0, $result->created);
+        self::assertSame(2, $result->failed);
+        self::assertTrue($result->limitReached);
+    }
+
+    #[Test]
+    public function rejectedApiKeyStopsTheImport(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->apiConnector->expects(self::once())->method('fetchNewsletterList')->willThrowException(new ApiAuthenticationException('denied'));
+        $this->importCursor->expects(self::never())->method('set');
+
+        $this->expectException(ApiAuthenticationException::class);
+
+        $this->subject->run(self::createOptions());
+    }
+
+    #[Test]
+    public function fileUrlsInTheHtmlArePointedToTheLocalFiles(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $logo = $this->createFile(11, 'fileadmin/campus_mails/key-1/logo.png');
+        $variant = $this->createFile(12, '/fileadmin/campus_mails/key-1/6ad0_photo.png');
+        $photo = $this->createFile(13, '/fileadmin/campus_mails/key-1/photo.png');
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00', [
+                'html' => '<p class="weblink">Zur <a href="https://mails.example.org/newsletter/web-view/t.html">Webansicht</a></p>'
+                    . '<img src="https://mails.example.org/mail/d/a1/logo.png">'
+                    . '<img src="https://mails.example.org/mail/d/a2/6ad0_photo.png">'
+                    . '<img src="https://mails.example.org/mail/d/a3/6ad0_gone.png">',
+                'images' => [
+                    ['key' => 'a1', 'url' => 'https://mails.example.org/mail/d/a1/logo.png', 'filename' => 'logo.png', 'hash' => 'h1'],
+                    ['key' => 'a2', 'url' => 'https://mails.example.org/mail/d/a2/photo.png', 'filename' => 'photo.png', 'hash' => 'h2'],
+                    ['key' => 'a3', 'url' => 'https://mails.example.org/mail/d/a3/gone.png', 'filename' => 'gone.png', 'hash' => 'h3'],
+                ],
+            ]),
+        ]);
+        $gone = $this->createFile(14, '/fileadmin/campus_mails/key-1/gone.png');
+        $this->assetDownloader->method('importFile')->willReturnCallback(
+            static fn(string $url): File => match ($url) {
+                'https://mails.example.org/mail/d/a1/logo.png' => $logo,
+                'https://mails.example.org/mail/d/a2/photo.png' => $photo,
+                'https://mails.example.org/mail/d/a2/6ad0_photo.png' => $variant,
+                'https://mails.example.org/mail/d/a3/gone.png' => $gone,
+                default => throw new DownloadException('Download failed with HTTP 404.'),
+            }
+        );
+
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertSame(1, $result->created);
+        $record = $this->createdRecords[0];
+        self::assertSame(
+            '<img src="/fileadmin/campus_mails/key-1/logo.png">'
+            . '<img src="/fileadmin/campus_mails/key-1/6ad0_photo.png">'
+            . '<img src="/fileadmin/campus_mails/key-1/gone.png">',
+            $record['fields']['html']
+        );
+        self::assertSame([$logo, $photo, $gone], $record['files']['images']);
+        self::assertSame([$variant], $record['files']['inline_files']);
+        self::assertCount(1, $result->warnings);
+    }
+}

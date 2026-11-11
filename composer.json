@@ -1,0 +1,47 @@
+{
+  "name": "brainappeal/campus_mails_connector",
+  "type": "typo3-cms-extension",
+  "description": "Campus Mails Connector - Imports newsletters sent with Campus Mails into TYPO3, including images and attachments, to build a newsletter archive.",
+  "license": [
+    "GPL-2.0-only"
+  ],
+  "keywords": [
+    "TYPO3",
+    "extension",
+    "newsletter",
+    "archive"
+  ],
+  "homepage": "https://www.brain-appeal.com/",
+  "authors": [
+    {
+      "name": "Brain Appeal GmbH",
+      "email": "info@brain-appeal.com",
+      "homepage": "https://www.brain-appeal.com"
+    }
+  ],
+  "require": {
+    "php": "^8.2",
+    "typo3/cms-backend": "^13.4 || ^14.3",
+    "typo3/cms-core": "^13.4 || ^14.3",
+    "typo3/cms-extbase": "^13.4 || ^14.3",
+    "guzzlehttp/guzzle": "^7.7 || ^8.0"
+  },
+  "suggest": {
+    "typo3/cms-scheduler": "Run the import regularly with the task \"Execute console commands\""
+  },
+  "autoload": {
+    "psr-4": {
+      "BrainAppeal\\CampusMailsConnector\\": "Classes"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "BrainAppeal\\CampusMailsConnector\\Tests\\": "Tests"
+    }
+  },
+  "extra": {
+    "typo3/cms": {
+      "extension-key": "campus_mails_connector"
+    }
+  }
+}

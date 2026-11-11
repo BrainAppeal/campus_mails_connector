@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" target-language="de" datatype="plaintext" original="EXT:campus_mails_connector/Resources/Private/Language/locallang_db.xlf" date="2026-11-11T00:00:00Z" product-name="campus_mails_connector">
+		<header/>
+		<body>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter">
+				<source>Newsletter (Campus Mails)</source>
+				<target state="translated">Newsletter (Campus Mails)</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.tab.files">
+				<source>Files</source>
+				<target state="translated">Dateien</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.tab.import">
+				<source>Import</source>
+				<target state="translated">Import</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.subject">
+				<source>Subject</source>
+				<target state="translated">Betreff</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.slug">
+				<source>URL segment</source>
+				<target state="translated">URL-Segment</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.dispatched_at">
+				<source>Dispatched at</source>
+				<target state="translated">Versendet am</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.web_view_url">
+				<source>Web view in Campus Mails</source>
+				<target state="translated">Webansicht in Campus Mails</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.web_view_url.description">
+				<source>Expires after some time. Only for information, do not link it on the website.</source>
+				<target state="translated">Läuft nach einiger Zeit ab. Nur zur Information, nicht auf der Webseite verlinken.</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.html">
+				<source>Newsletter HTML</source>
+				<target state="translated">Newsletter-HTML</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.html.description">
+				<source>Complete HTML document as received by the recipients. Image and file URLs point to the local files.</source>
+				<target state="translated">Vollständiges HTML-Dokument, wie es die Empfänger erhalten haben. Bild- und Datei-URLs zeigen auf die lokalen Dateien.</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.images">
+				<source>Images</source>
+				<target state="translated">Bilder</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.attachments">
+				<source>Attachments</source>
+				<target state="translated">Anhänge</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.inline_files">
+				<source>Further files used in the HTML</source>
+				<target state="translated">Weitere im HTML verwendete Dateien</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.inline_files.description">
+				<source>Files that are linked in the HTML, but not listed as images or attachments by Campus Mails (e.g. resized image variants).</source>
+				<target state="translated">Dateien, die im HTML verlinkt sind, von Campus Mails aber nicht als Bild oder Anhang geliefert werden (z. B. verkleinerte Bildvarianten).</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.cm_import_source">
+				<source>Import source (Campus Mails host)</source>
+				<target state="translated">Importquelle (Campus-Mails-Host)</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.cm_import_id">
+				<source>ID in Campus Mails</source>
+				<target state="translated">ID in Campus Mails</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.cm_import_key">
+				<source>Key in Campus Mails</source>
+				<target state="translated">Schlüssel in Campus Mails</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.source_created_at">
+				<source>Created in Campus Mails at</source>
+				<target state="translated">In Campus Mails angelegt am</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.cm_imported_at">
+				<source>Imported at</source>
+				<target state="translated">Importiert am</target>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>
