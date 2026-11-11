@@ -23,8 +23,7 @@
     "php": "^8.2",
     "typo3/cms-backend": "^13.4 || ^14.3",
     "typo3/cms-core": "^13.4 || ^14.3",
-    "typo3/cms-extbase": "^13.4 || ^14.3",
-    "guzzlehttp/guzzle": "^7.7 || ^8.0"
+    "typo3/cms-extbase": "^13.4 || ^14.3"
   },
   "suggest": {
     "typo3/cms-scheduler": "Run the import regularly with the task \"Execute console commands\""
@@ -41,7 +40,11 @@
   },
   "extra": {
     "typo3/cms": {
-      "extension-key": "campus_mails_connector"
+      "extension-key": "campus_mails_connector",
+      "version": "0.1.0-beta",
+      "Package": {
+        "providesPackages": {}
+      }
     }
   }
 }

@@ -11,9 +11,11 @@
  * @license   GPL-2 (www.gnu.org/licenses/gpl-2.0)
  * @link      https://www.brain-appeal.com/
  */
+use TYPO3\CMS\Core\Information\Typo3Version;
+
 $ll = 'LLL:EXT:campus_mails_connector/Resources/Private/Language/locallang_db.xlf:tx_campusmailsconnector_domain_model_newsletter';
 
-return [
+$tca = [
     'ctrl' => [
         'title' => $ll,
         'label' => 'subject',
@@ -29,7 +31,6 @@ return [
         ],
         // Copies of imported newsletters are no longer linked to Campus Mails
         'setToDefaultOnCopy' => 'cm_import_source,cm_import_id,cm_import_key,cm_imported_at,data_hash',
-        'searchFields' => 'subject',
         'typeicon_classes' => [
             'default' => 'campus-mails-newsletter',
         ],
@@ -51,28 +52,8 @@ return [
                     hidden',
         ],
     ],
+    // The columns "sys_language_uid" and "hidden" are created by the Core from "ctrl"
     'columns' => [
-        'sys_language_uid' => [
-            'exclude' => true,
-            'label' => 'LLL:EXT:core/Resources/Private/Language/locallang_general.xlf:LGL.language',
-            'config' => [
-                'type' => 'language',
-            ],
-        ],
-        'hidden' => [
-            'exclude' => true,
-            'label' => 'LLL:EXT:core/Resources/Private/Language/locallang_general.xlf:LGL.visible',
-            'config' => [
-                'type' => 'check',
-                'renderType' => 'checkboxToggle',
-                'items' => [
-                    [
-                        'label' => '',
-                        'invertStateDisplay' => true,
-                    ],
-                ],
-            ],
-        ],
         'subject' => [
             'label' => $ll . '.subject',
             'config' => [
@@ -88,6 +69,7 @@ return [
             'label' => $ll . '.slug',
             'config' => [
                 'type' => 'slug',
+                'searchable' => false,
                 'size' => 50,
                 'generatorOptions' => [
                     'fields' => ['subject'],
@@ -104,6 +86,7 @@ return [
             'label' => $ll . '.dispatched_at',
             'config' => [
                 'type' => 'datetime',
+                'searchable' => false,
                 'default' => 0,
             ],
         ],
@@ -113,6 +96,7 @@ return [
             'description' => $ll . '.web_view_url.description',
             'config' => [
                 'type' => 'link',
+                'searchable' => false,
                 'allowedTypes' => ['url'],
                 'readOnly' => true,
             ],
@@ -122,6 +106,7 @@ return [
             'description' => $ll . '.html.description',
             'config' => [
                 'type' => 'text',
+                'searchable' => false,
                 'renderType' => 'codeEditor',
                 'format' => 'html',
                 'rows' => 30,
@@ -155,6 +140,7 @@ return [
             'label' => $ll . '.cm_import_source',
             'config' => [
                 'type' => 'input',
+                'searchable' => false,
                 'size' => 30,
                 'readOnly' => true,
             ],
@@ -183,6 +169,7 @@ return [
             'label' => $ll . '.source_created_at',
             'config' => [
                 'type' => 'datetime',
+                'searchable' => false,
                 'readOnly' => true,
                 'default' => 0,
             ],
@@ -192,6 +179,7 @@ return [
             'label' => $ll . '.cm_imported_at',
             'config' => [
                 'type' => 'datetime',
+                'searchable' => false,
                 'readOnly' => true,
                 'default' => 0,
             ],
@@ -203,3 +191,10 @@ return [
         ],
     ],
 ];
+
+// TYPO3 13 searches only the fields in "searchFields"; TYPO3 14 uses the field option "searchable" instead
+if ((new Typo3Version())->getMajorVersion() < 14) {
+    $tca['ctrl']['searchFields'] = 'subject,cm_import_key';
+}
+
+return $tca;
