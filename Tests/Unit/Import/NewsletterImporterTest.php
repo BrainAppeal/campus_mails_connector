@@ -8,6 +8,7 @@ use BrainAppeal\CampusMailsConnector\Import\ApiConnector;
 use BrainAppeal\CampusMailsConnector\Import\AssetDownloader;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiAuthenticationException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
+use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use BrainAppeal\CampusMailsConnector\Import\ImportCursor;
 use BrainAppeal\CampusMailsConnector\Import\ImportOptions;
 use BrainAppeal\CampusMailsConnector\Import\NewsletterHtmlProcessor;
@@ -153,6 +154,35 @@ final class NewsletterImporterTest extends UnitTestCase
         self::assertSame(2, $result->created);
         self::assertSame(1, $result->failed);
         self::assertCount(1, $result->errors);
+    }
+
+    #[Test]
+    public function newslettersAreImportedWithoutPermanentlyMissingFiles(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $logo = $this->createFile(11, '/fileadmin/campus_mails/key-1/logo.png');
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00', [
+                'html' => '<img src="https://mails.example.org/mail/d/a1/logo.png"><a href="https://mails.example.org/mail/d/a2/old.pdf">PDF</a>',
+                'images' => [['key' => 'a1', 'url' => 'https://mails.example.org/mail/d/a1/logo.png', 'hash' => 'h1']],
+                'attachments' => [['key' => 'a2', 'url' => 'https://mails.example.org/mail/d/a2/old.pdf', 'expiresAt' => '2026-10-01T00:00:00+02:00']],
+            ]),
+        ]);
+        $this->assetDownloader->method('importFile')->willReturnCallback(
+            static fn(string $url): File => $url === 'https://mails.example.org/mail/d/a1/logo.png'
+                ? $logo
+                : throw new PermanentDownloadException('Download failed with HTTP 404.')
+        );
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertSame(1, $result->created);
+        self::assertSame(0, $result->failed);
+        self::assertSame([], $this->createdRecords[0]['files']['attachments']);
+        self::assertSame([$logo], $this->createdRecords[0]['files']['images']);
+        self::assertStringContainsString('2026-10-01T00:00:00+02:00', $result->warnings[0]);
     }
 
     #[Test]

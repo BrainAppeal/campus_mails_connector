@@ -8,6 +8,7 @@ use BrainAppeal\CampusMailsConnector\Import\Exception\ApiAuthenticationException
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ImportException;
+use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Resource\File;
 
@@ -141,7 +142,15 @@ class NewsletterImporter
                 if ($url === '') {
                     throw new ImportException(sprintf('An entry of "%s" has no URL.', $apiField), 1762862902);
                 }
-                $file = $this->assetDownloader->importFile($url, $asset['filename'] ?? null, $asset['hash'] ?? null, $baseFolder, $subfolderName);
+                try {
+                    $file = $this->assetDownloader->importFile($url, $asset['filename'] ?? null, $asset['hash'] ?? null, $baseFolder, $subfolderName);
+                } catch (PermanentDownloadException $e) {
+                    // Retrying would block all following runs; the newsletter is imported without this file
+                    $message = sprintf('Newsletter %s: %s The file is missing in TYPO3%s.', $key, $e->getMessage(), isset($asset['expiresAt']) ? ' (expiry date in Campus Mails: ' . $asset['expiresAt'] . ')' : '');
+                    $result->addWarning($message);
+                    $this->logger->warning($message, ['importSource' => $options->importSource]);
+                    continue;
+                }
                 $filesByField[$fieldName][] = $file;
                 $filesByUrl[$url] = $file;
                 if (($asset['key'] ?? '') !== '') {

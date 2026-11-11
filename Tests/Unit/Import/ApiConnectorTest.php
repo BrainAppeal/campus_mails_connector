@@ -7,6 +7,7 @@ namespace BrainAppeal\CampusMailsConnector\Tests\Unit\Import;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiAuthenticationException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
+use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use BrainAppeal\CampusMailsConnector\Import\ImportOptions;
 use BrainAppeal\CampusMailsConnector\Tests\Unit\Import\Fixtures\TestableApiConnector;
 use GuzzleHttp\Psr7\Response;
@@ -144,12 +145,49 @@ final class ApiConnectorTest extends UnitTestCase
     }
 
     #[Test]
-    public function downloadFileThrowsForMissingFiles(): void
+    public function downloadFileThrowsAPermanentExceptionForMissingFiles(): void
     {
         $subject = $this->createSubject([new Response(404)]);
 
-        $this->expectException(DownloadException::class);
+        $this->expectException(PermanentDownloadException::class);
         $this->expectExceptionCode(1762862504);
+
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+    }
+
+    #[Test]
+    public function downloadFileThrowsATemporaryExceptionForServerErrors(): void
+    {
+        $subject = $this->createSubject([new Response(503)]);
+
+        try {
+            $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+            self::fail('No exception thrown');
+        } catch (DownloadException $e) {
+            self::assertNotInstanceOf(PermanentDownloadException::class, $e);
+            self::assertSame(1762862511, $e->getCode());
+        }
+    }
+
+    #[Test]
+    public function downloadFileLimitsTheSizeWhileDownloading(): void
+    {
+        $subject = $this->createSubject([new Response(200)]);
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+        $progress = $this->requests[0]['options']['progress'];
+
+        $this->expectException(DownloadException::class);
+        $this->expectExceptionCode(1762862510);
+
+        $progress(0, 100 * 1024 * 1024 + 1);
+    }
+
+    #[Test]
+    public function downloadFileDoesNotRetryPermanentErrors(): void
+    {
+        $subject = $this->createSubject([new Response(410)]);
+
+        $this->expectException(PermanentDownloadException::class);
 
         $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
     }

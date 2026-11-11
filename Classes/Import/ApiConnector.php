@@ -7,6 +7,7 @@ namespace BrainAppeal\CampusMailsConnector\Import;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiAuthenticationException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
+use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
@@ -96,12 +97,23 @@ class ApiConnector
                         throw new DownloadException('The file is larger than ' . self::MAX_DOWNLOAD_SIZE . ' bytes.', 1762862502);
                     }
                 },
+                // Responses without "Content-Length" are limited while downloading
+                'progress' => static function (int $expectedBytes, int $downloadedBytes): void {
+                    if ($downloadedBytes > self::MAX_DOWNLOAD_SIZE) {
+                        throw new DownloadException('The file is larger than ' . self::MAX_DOWNLOAD_SIZE . ' bytes.', 1762862510);
+                    }
+                },
             ]);
         } catch (ApiException $e) {
             throw new DownloadException(sprintf('Download of %s failed: %s', $url, $e->getMessage()), 1762862503, $e);
         }
-        if ($response->getStatusCode() !== 200) {
-            throw new DownloadException(sprintf('Download of %s failed with HTTP %d.', $url, $response->getStatusCode()), 1762862504);
+        $statusCode = $response->getStatusCode();
+        if ($statusCode === 404 || $statusCode === 410) {
+            // Campus Mails deletes files after their expiry date
+            throw new PermanentDownloadException(sprintf('Download of %s failed with HTTP %d.', $url, $statusCode), 1762862504);
+        }
+        if ($statusCode !== 200) {
+            throw new DownloadException(sprintf('Download of %s failed with HTTP %d.', $url, $statusCode), 1762862511);
         }
     }
 
@@ -154,7 +166,7 @@ class ApiConnector
             try {
                 $response = $this->requestFactory->request($url, 'GET', $requestOptions);
             } catch (GuzzleException $e) {
-                // Exceptions thrown in "on_headers" are wrapped by Guzzle
+                // Exceptions thrown in the "on_headers" or "progress" callbacks may be wrapped by Guzzle
                 $previous = $e->getPrevious();
                 if ($previous instanceof DownloadException) {
                     throw $previous;

@@ -62,7 +62,10 @@ Empfehlung: zusätzlich einmal pro Woche einen Task mit `--full`, siehe [Ablauf]
 * Bereits importierte Newsletter werden über ihren Schlüssel übersprungen. Das gilt auch für Newsletter, die in TYPO3 gelöscht wurden; sie werden nicht erneut importiert.
 * Campus Mails meldet keine Änderungen und Löschungen. Importierte Newsletter werden deshalb weder aktualisiert noch gelöscht.
 * Wird die Webansicht eines älteren Newsletters erst nachträglich erlaubt, findet ihn nur ein Lauf mit `--full`.
-* Bilder und Anhänge sind in Campus Mails nur bis zu ihrem Ablaufdatum abrufbar. Schlägt ein Download fehl, wird der Newsletter nicht angelegt und beim nächsten Lauf erneut versucht.
+* Bilder und Anhänge sind in Campus Mails nur bis zu ihrem Ablaufdatum abrufbar.
+  * Schlägt ein Download vorübergehend fehl (z. B. Serverfehler, Zeitüberschreitung), wird der Newsletter nicht angelegt und beim nächsten Lauf erneut versucht.
+  * Ist eine Datei endgültig nicht mehr verfügbar (HTTP 404/410, z. B. nach dem Ablaufdatum) oder lehnt der Dateispeicher sie ab, wird der Newsletter ohne diese Datei angelegt und eine Warnung ausgegeben. So blockiert eine einzelne Datei nicht alle folgenden Läufe.
+* TYPO3 akzeptiert nur Dateien, deren Endung zum Inhalt passt. Passt die Endung aus Campus Mails nicht (z. B. `.png` für ein JPEG), wird sie anhand des erkannten MIME-Typs korrigiert.
 * Dateien mit gleichem Inhalt werden nur einmal gespeichert (Abgleich über SHA-1).
 * Im HTML verlinkte Dateien, die Campus Mails nicht als Bild oder Anhang liefert (z. B. verkleinerte Bildvarianten), werden ebenfalls heruntergeladen und im Feld „Weitere im HTML verwendete Dateien“ referenziert.
 * Der Link zur Webansicht in Campus Mails wird aus dem HTML entfernt, ebenso Skripte, Event-Handler-Attribute und `javascript:`-Links.

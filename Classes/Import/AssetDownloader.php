@@ -6,14 +6,19 @@ namespace BrainAppeal\CampusMailsConnector\Import;
 
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ImportException;
+use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Resource\Enum\DuplicationBehavior;
+use TYPO3\CMS\Core\Resource\Exception\IllegalFileExtensionException;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\Folder;
+use TYPO3\CMS\Core\Resource\MimeTypeDetector;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Type\File\FileInfo;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Core\Validation\ResultException;
 
 /**
  * Downloads images and attachments of the newsletters into FAL
@@ -25,6 +30,7 @@ class AssetDownloader
         private readonly ResourceFactory $resourceFactory,
         private readonly StorageRepository $storageRepository,
         private readonly ConnectionPool $connectionPool,
+        private readonly MimeTypeDetector $mimeTypeDetector,
     ) {}
 
     /**
@@ -71,8 +77,16 @@ class AssetDownloader
             if (($existingFile = $this->findFileBySha1($baseFolder, $sha1)) !== null) {
                 return $existingFile;
             }
+            $fileName = $this->buildFileName($fileName, $url);
+            $fileName = $this->adjustFileExtensionToMimeType($fileName, (string)(new FileInfo($temporaryPath))->getMimeType($fileName));
             $targetFolder = $baseFolder->hasFolder($subfolderName) ? $baseFolder->getSubfolder($subfolderName) : $baseFolder->createFolder($subfolderName);
-            return $targetFolder->addFile($temporaryPath, $this->buildFileName($fileName, $url), DuplicationBehavior::RENAME);
+            // ResourceStorage::addFile() throws both exceptions below (assureFileAddPermissions(),
+            // assureResourceConsistency()), but does not declare them
+            try {
+                return $targetFolder->addFile($temporaryPath, $fileName, DuplicationBehavior::RENAME);
+            } catch (IllegalFileExtensionException|ResultException $e) { // @phpstan-ignore catch.neverThrown, catch.neverThrown
+                throw new PermanentDownloadException(sprintf('The file storage rejected %s from %s: %s', $fileName, $url, $e->getMessage()), 1762863201, $e);
+            }
         } finally {
             // addFile() moves the temporary file; only a failed download leaves it behind
             if (is_file($temporaryPath)) {
@@ -101,6 +115,28 @@ class AssetDownloader
             ->executeQuery()
             ->fetchOne();
         return $uid !== false ? $this->resourceFactory->getFileObject((int)$uid) : null;
+    }
+
+    /**
+     * FAL rejects files whose content does not match the file extension; Campus Mails does not guarantee this.
+     * The extension is replaced (or added) based on the MIME type detected from the content.
+     */
+    public function adjustFileExtensionToMimeType(string $fileName, string $mimeType): string
+    {
+        if ($mimeType === '' || $mimeType === 'application/octet-stream') {
+            return $fileName;
+        }
+        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        $expectedMimeTypes = $extension !== '' ? $this->mimeTypeDetector->getMimeTypesForFileExtension($extension) : [];
+        if ($extension !== '' && ($expectedMimeTypes === [] || in_array($mimeType, $expectedMimeTypes, true))) {
+            return $fileName;
+        }
+        $newExtension = $this->mimeTypeDetector->getFileExtensionsForMimeType($mimeType)[0] ?? '';
+        if ($newExtension === '') {
+            return $fileName;
+        }
+        $baseName = $extension !== '' ? substr($fileName, 0, -strlen($extension) - 1) : $fileName;
+        return $baseName . '.' . $newExtension;
     }
 
     private function buildFileName(?string $fileName, string $url): string
