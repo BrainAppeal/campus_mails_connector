@@ -271,29 +271,28 @@ final class NewsletterImporterTest extends UnitTestCase
         $this->importCursor->method('get')->willReturn(null);
         $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
         $logo = $this->createFile(11, 'fileadmin/campus_mails/key-1/logo.png');
-        $variant = $this->createFile(12, '/fileadmin/campus_mails/key-1/6ad0_photo.png');
-        $photo = $this->createFile(13, '/fileadmin/campus_mails/key-1/photo.png');
+        $photo = $this->createFile(12, '/fileadmin/campus_mails/key-1/photo.png');
+        $unlisted = $this->createFile(13, '/fileadmin/campus_mails/key-1/unlisted.png');
         $this->setList([
             $this->addNewsletter(1, '2026-11-01T00:00:00+01:00', [
-                'html' => '<p class="weblink">Zur <a href="https://mails.example.org/newsletter/web-view/t.html">Webansicht</a></p>'
+                'html' => '<!-- SECTION_BEGIN:webViewLink --><p class="weblink">Zur <a href="https://mails.example.org/newsletter/web-view/t.html">Webansicht</a></p><!-- SECTION_END:webViewLink -->'
                     . '<img src="https://mails.example.org/mail/d/a1/logo.png">'
-                    . '<img src="https://mails.example.org/mail/d/a2/6ad0_photo.png">'
-                    . '<img src="https://mails.example.org/mail/d/a3/6ad0_gone.png">',
+                    . '<img src="https://mails.example.org/mail/d/a2/photo.png">'
+                    . '<img src="https://mails.example.org/mail/d/a3/unlisted.png">'
+                    . '<a href="https://mails.example.org/mail/d/a4/expired.pdf">PDF</a>',
                 'images' => [
                     ['key' => 'a1', 'url' => 'https://mails.example.org/mail/d/a1/logo.png', 'filename' => 'logo.png', 'hash' => 'h1'],
                     ['key' => 'a2', 'url' => 'https://mails.example.org/mail/d/a2/photo.png', 'filename' => 'photo.png', 'hash' => 'h2'],
-                    ['key' => 'a3', 'url' => 'https://mails.example.org/mail/d/a3/gone.png', 'filename' => 'gone.png', 'hash' => 'h3'],
                 ],
+                'mandator' => ['@type' => 'NewsletterMandator', 'id' => 2, 'name' => 'Mandator'],
             ]),
         ]);
-        $gone = $this->createFile(14, '/fileadmin/campus_mails/key-1/gone.png');
         $this->assetDownloader->method('importFile')->willReturnCallback(
             static fn(string $url): File => match ($url) {
                 'https://mails.example.org/mail/d/a1/logo.png' => $logo,
                 'https://mails.example.org/mail/d/a2/photo.png' => $photo,
-                'https://mails.example.org/mail/d/a2/6ad0_photo.png' => $variant,
-                'https://mails.example.org/mail/d/a3/gone.png' => $gone,
-                default => throw new DownloadException('Download failed with HTTP 404.'),
+                'https://mails.example.org/mail/d/a3/unlisted.png' => $unlisted,
+                default => throw new PermanentDownloadException('The file has expired in Campus Mails (HTTP 410).'),
             }
         );
 
@@ -305,12 +304,50 @@ final class NewsletterImporterTest extends UnitTestCase
         $record = $this->createdRecords[0];
         self::assertSame(
             '<img src="/fileadmin/campus_mails/key-1/logo.png">'
-            . '<img src="/fileadmin/campus_mails/key-1/6ad0_photo.png">'
-            . '<img src="/fileadmin/campus_mails/key-1/gone.png">',
+            . '<img src="/fileadmin/campus_mails/key-1/photo.png">'
+            . '<img src="/fileadmin/campus_mails/key-1/unlisted.png">'
+            . '<a href="https://mails.example.org/mail/d/a4/expired.pdf">PDF</a>',
             $record['fields']['html']
         );
-        self::assertSame([$logo, $photo, $gone], $record['files']['images']);
-        self::assertSame([$variant], $record['files']['inline_files']);
+        self::assertSame([$logo, $photo], $record['files']['images']);
+        self::assertSame([$unlisted], $record['files']['inline_files']);
+        self::assertSame(2, $record['fields']['cm_mandator_id']);
+        self::assertSame('Mandator', $record['fields']['cm_mandator_name']);
         self::assertCount(1, $result->warnings);
+    }
+
+    #[Test]
+    public function theStartDateIsUsedIfItIsLaterThanTheCursor(): void
+    {
+        $this->importCursor->method('get')->willReturn('2026-11-01T00:00:00+01:00');
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([], '2026-11-05T00:00:00+01:00');
+        $this->importCursor->expects(self::never())->method('set');
+
+        $result = $this->subject->run(self::createOptions(false, 0, new \DateTimeImmutable('2026-11-05T00:00:00+01:00')));
+
+        self::assertSame('2026-11-05T00:00:00+01:00', $result->createdAfter);
+    }
+
+    #[Test]
+    public function theCursorIsUsedIfItIsLaterThanTheStartDate(): void
+    {
+        $this->importCursor->method('get')->willReturn('2026-11-05T00:00:00+01:00');
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([], '2026-11-05T00:00:00+01:00');
+        $this->importCursor->expects(self::never())->method('set');
+
+        $this->subject->run(self::createOptions(false, 0, new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
+    }
+
+    #[Test]
+    public function importsOfSelectedMandatorsHaveTheirOwnCursor(): void
+    {
+        $this->importCursor->expects(self::once())->method('get')->with('mails.example.org:mandator=1,2')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([$this->addNewsletter(1, '2026-11-01T00:00:00+01:00')]);
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org:mandator=1,2', '2026-11-01T00:00:00+01:00');
+
+        $this->subject->run(new ImportOptions('https://mails.example.org', 'secret', 5, mandators: [2, 1]));
     }
 }

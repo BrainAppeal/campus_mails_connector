@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BrainAppeal\CampusMailsConnector\Tests\Unit\Import;
 
+use BrainAppeal\CampusMailsConnector\Import\ApiConnector;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiAuthenticationException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
@@ -101,7 +102,7 @@ final class ApiConnectorTest extends UnitTestCase
         $newsletter = $subject->fetchNewsletter($this->createOptions(), '/api/newsletters/40');
 
         self::assertSame(40, $newsletter['id'] ?? null);
-        self::assertSame([5, 10], $subject->waits);
+        self::assertSame([5.0, 10.0], $subject->waits);
         self::assertSame('https://mails.example.org/api/newsletters/40', $this->requests[0]['url']);
     }
 
@@ -140,7 +141,7 @@ final class ApiConnectorTest extends UnitTestCase
 
         $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
 
-        self::assertArrayNotHasKey('headers', $this->requests[0]['options']);
+        self::assertSame(['User-Agent' => ApiConnector::USER_AGENT], $this->requests[0]['options']['headers']);
         self::assertSame('/tmp/target', $this->requests[0]['options']['sink']);
     }
 
@@ -183,11 +184,12 @@ final class ApiConnectorTest extends UnitTestCase
     }
 
     #[Test]
-    public function downloadFileDoesNotRetryPermanentErrors(): void
+    public function downloadFileThrowsAPermanentExceptionForExpiredFiles(): void
     {
         $subject = $this->createSubject([new Response(410)]);
 
         $this->expectException(PermanentDownloadException::class);
+        $this->expectExceptionCode(1762862512);
 
         $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
     }
@@ -201,5 +203,35 @@ final class ApiConnectorTest extends UnitTestCase
         $this->expectExceptionCode(1762862501);
 
         $subject->downloadFile('file:///etc/passwd', '/tmp/target');
+    }
+
+    #[Test]
+    public function downloadFileWaitsForTheDelaySinceThePreviousDownload(): void
+    {
+        $subject = $this->createSubject([new Response(200), new Response(200)]);
+
+        $subject->downloadFile('https://mails.example.org/mail/d/a/one.png', '/tmp/target', 1.0);
+        $subject->downloadFile('https://mails.example.org/mail/d/a/two.png', '/tmp/target', 1.0);
+
+        // No delay before the first download
+        self::assertCount(1, $subject->waits);
+        self::assertGreaterThan(0.9, $subject->waits[0]);
+        self::assertLessThanOrEqual(1.0, $subject->waits[0]);
+    }
+
+    #[Test]
+    public function fetchNewsletterListAppliesTheEndDateAndTheMandators(): void
+    {
+        $subject = $this->createSubject([self::jsonResponse(['hydra:member' => []])]);
+        $options = new ImportOptions('https://mails.example.org', 'secret', 1, ImportOptions::DEFAULT_FOLDER, 0, null, false, 0, new \DateTimeImmutable('2026-11-01T00:00:00+01:00'), [3, 1]);
+
+        iterator_to_array($subject->fetchNewsletterList($options, '2026-10-01T00:00:00+02:00'));
+
+        parse_str((string)parse_url($this->requests[0]['url'], PHP_URL_QUERY), $query);
+        self::assertSame([
+            'itemsPerPage' => '100',
+            'createdAt' => ['after' => '2026-10-01T00:00:00+02:00', 'strictly_before' => '2026-11-01T00:00:00+01:00'],
+            'mandator' => ['1', '3'],
+        ], $query);
     }
 }

@@ -59,9 +59,10 @@ class AssetDownloader
      * the base folder is reused instead; the subfolder is only created, if a new file is stored.
      *
      * @param string|null $expectedSha1 SHA-1 checksum from the API, if known
+     * @param float $downloadDelay minimum time in seconds since the previous download
      * @throws DownloadException
      */
-    public function importFile(string $url, ?string $fileName, ?string $expectedSha1, Folder $baseFolder, string $subfolderName): File
+    public function importFile(string $url, ?string $fileName, ?string $expectedSha1, Folder $baseFolder, string $subfolderName, float $downloadDelay = 0.0): File
     {
         $expectedSha1 = $expectedSha1 !== null ? strtolower(trim($expectedSha1)) : '';
         if ($expectedSha1 !== '' && ($existingFile = $this->findFileBySha1($baseFolder, $expectedSha1)) !== null) {
@@ -69,7 +70,7 @@ class AssetDownloader
         }
         $temporaryPath = GeneralUtility::tempnam('campus_mails_');
         try {
-            $this->apiConnector->downloadFile($url, $temporaryPath);
+            $this->apiConnector->downloadFile($url, $temporaryPath, $downloadDelay);
             $sha1 = (string)sha1_file($temporaryPath);
             if ($expectedSha1 !== '' && !hash_equals($expectedSha1, $sha1)) {
                 throw new DownloadException(sprintf('The checksum of %s does not match (expected %s, got %s).', $url, $expectedSha1, $sha1), 1762862701);

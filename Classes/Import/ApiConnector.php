@@ -36,13 +36,24 @@ class ApiConnector
 
     private const MAX_DOWNLOAD_SIZE = 100 * 1024 * 1024;
 
+    /**
+     * Sent with every request, so that Campus Mails can exclude the TYPO3 server from its rate limit
+     */
+    public const USER_AGENT = 'TYPO3-CampusMailsConnector';
+
+    /**
+     * Time of the last file download (microtime)
+     */
+    private float $lastDownloadTime = 0.0;
+
     public function __construct(
         private readonly RequestFactory $requestFactory,
         private readonly LoggerInterface $logger,
     ) {}
 
     /**
-     * Returns the list entries of all pages, ordered by "createdAt" ascending
+     * Returns the list entries of all pages, ordered by "createdAt" ascending.
+     * The end date and the mandators of the options are applied as well.
      *
      * @param string|null $createdAfter ISO 8601 date; entries created at or after this date are returned
      * @return \Generator<int, array<string, mixed>>
@@ -52,7 +63,13 @@ class ApiConnector
     {
         $query = ['itemsPerPage' => self::ITEMS_PER_PAGE];
         if ($createdAfter !== null) {
-            $query['createdAt'] = ['after' => $createdAfter];
+            $query['createdAt']['after'] = $createdAfter;
+        }
+        if ($options->before !== null) {
+            $query['createdAt']['strictly_before'] = $options->before->format(\DateTimeInterface::ATOM);
+        }
+        if ($options->mandators !== []) {
+            $query['mandator'] = $options->mandators;
         }
         $url = $options->baseUrl . self::LIST_PATH . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $visitedUrls = [];
@@ -82,12 +99,17 @@ class ApiConnector
     /**
      * Downloads a public file URL to a local file. The API key is not sent.
      *
+     * @param float $delay minimum time in seconds since the previous download; avoids the rate limit of Campus Mails
      * @throws DownloadException
      */
-    public function downloadFile(string $url, string $targetPath): void
+    public function downloadFile(string $url, string $targetPath, float $delay = 0.0): void
     {
         if (!preg_match('#^https?://#i', $url)) {
             throw new DownloadException(sprintf('Invalid file URL "%s".', $url), 1762862501);
+        }
+        $remainingDelay = $this->lastDownloadTime + $delay - microtime(true);
+        if ($remainingDelay > 0) {
+            $this->wait($remainingDelay);
         }
         try {
             $response = $this->send($url, [
@@ -106,11 +128,15 @@ class ApiConnector
             ]);
         } catch (ApiException $e) {
             throw new DownloadException(sprintf('Download of %s failed: %s', $url, $e->getMessage()), 1762862503, $e);
+        } finally {
+            $this->lastDownloadTime = microtime(true);
         }
         $statusCode = $response->getStatusCode();
-        if ($statusCode === 404 || $statusCode === 410) {
-            // Campus Mails deletes files after their expiry date
-            throw new PermanentDownloadException(sprintf('Download of %s failed with HTTP %d.', $url, $statusCode), 1762862504);
+        if ($statusCode === 410) {
+            throw new PermanentDownloadException(sprintf('The file %s has expired in Campus Mails (HTTP 410).', $url), 1762862512);
+        }
+        if ($statusCode === 404) {
+            throw new PermanentDownloadException(sprintf('The file %s is unknown to Campus Mails (HTTP 404).', $url), 1762862504);
         }
         if ($statusCode !== 200) {
             throw new DownloadException(sprintf('Download of %s failed with HTTP %d.', $url, $statusCode), 1762862511);
@@ -162,6 +188,7 @@ class ApiConnector
             'http_errors' => false,
             'timeout' => self::TIMEOUT,
         ];
+        $requestOptions['headers']['User-Agent'] = self::USER_AGENT;
         for ($attempt = 1; ; $attempt++) {
             try {
                 $response = $this->requestFactory->request($url, 'GET', $requestOptions);
@@ -196,9 +223,9 @@ class ApiConnector
         return max(1, min(self::MAX_RETRY_DELAY, max($delay, self::DEFAULT_RETRY_DELAY * $attempt)));
     }
 
-    protected function wait(int $seconds): void
+    protected function wait(float $seconds): void
     {
-        sleep($seconds);
+        usleep((int)round($seconds * 1000000));
     }
 
     /**

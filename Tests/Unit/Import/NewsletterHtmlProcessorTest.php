@@ -41,15 +41,6 @@ final class NewsletterHtmlProcessorTest extends UnitTestCase
     }
 
     #[Test]
-    public function getAssetKeyFromUrlReturnsTheKeyOfOriginalAndVariant(): void
-    {
-        self::assertSame('a1', $this->subject->getAssetKeyFromUrl('https://mails.example.org/mail/d1/a1/logo.png'));
-        self::assertSame('a1', $this->subject->getAssetKeyFromUrl('https://mails.example.org/mail/d1/a1/6ad0_logo.png'));
-        self::assertNull($this->subject->getAssetKeyFromUrl('https://mails.example.org/mail/d1/logo.png'));
-        self::assertNull($this->subject->getAssetKeyFromUrl('https://mails.example.org/newsletter/web-view/abc.html'));
-    }
-
-    #[Test]
     public function replaceUrlsReplacesPlainAndEncodedUrls(): void
     {
         $html = '<img src="https://mails.example.org/mail/d1/a1/logo.png">'
@@ -71,14 +62,16 @@ final class NewsletterHtmlProcessorTest extends UnitTestCase
     }
 
     #[Test]
-    public function removeWebViewLinksRemovesTheWeblinkParagraphAndUnwrapsOtherLinks(): void
+    public function removeWebViewLinksRemovesTheMarkedSectionAndUnwrapsOtherLinks(): void
     {
-        $html = '<p class="weblink" style="margin: 0">Zur <a href="https://mails.example.org/newsletter/web-view/abc.html">Webansicht</a></p>'
+        $html = '<table><!-- Weblink --> <!-- SECTION_BEGIN:webViewLink --> <tr><td><p class="weblink">Zur '
+            . '<a href="https://mails.example.org/newsletter/web-view/abc.html">Webansicht</a></p></td></tr> '
+            . '<!-- SECTION_END:webViewLink --> <!-- SECTION_BEGIN:content --><tr><td>'
             . '<p>Read <a href="https://mails.example.org/newsletter/web-view/abc.html" target="_blank">online</a>.</p>'
-            . '<p class="weblink">No web view link here</p>';
+            . '</td></tr><!--SECTION_END:content--></table>';
 
         self::assertSame(
-            '<p>Read online.</p><p class="weblink">No web view link here</p>',
+            '<table><!-- Weblink -->  <tr><td><p>Read online.</p></td></tr></table>',
             $this->subject->removeWebViewLinks($html, self::HOST)
         );
     }

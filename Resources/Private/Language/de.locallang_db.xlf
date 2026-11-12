@@ -63,6 +63,14 @@
 				<source>Import source (Campus Mails host)</source>
 				<target state="translated">Importquelle (Campus-Mails-Host)</target>
 			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.cm_mandator_name">
+				<source>Mandator in Campus Mails</source>
+				<target state="translated">Mandant in Campus Mails</target>
+			</trans-unit>
+			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.cm_mandator_id">
+				<source>Mandator ID in Campus Mails</source>
+				<target state="translated">Mandanten-ID in Campus Mails</target>
+			</trans-unit>
 			<trans-unit id="tx_campusmailsconnector_domain_model_newsletter.cm_import_id">
 				<source>ID in Campus Mails</source>
 				<target state="translated">ID in Campus Mails</target>

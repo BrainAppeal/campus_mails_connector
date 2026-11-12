@@ -41,10 +41,15 @@ class NewsletterImporter
     public function run(ImportOptions $options): ImportResult
     {
         $result = new ImportResult();
-        $importSource = $options->importSource;
-        $knownKeys = $this->newsletterWriter->findImportedKeys($importSource);
-        $cursor = $options->full ? null : $this->importCursor->get($importSource);
-        $result->createdAfter = $cursor ?? $options->since?->format(\DateTimeInterface::ATOM);
+        $stateKey = $options->getStateKey();
+        $knownKeys = $this->newsletterWriter->findImportedKeys($options->importSource);
+        $storedCursor = $this->importCursor->get($stateKey);
+        // The start date applies to every run: the list starts at the later of the start date and the stored state
+        $result->createdAfter = $this->getLaterDate(
+            $options->full ? null : $storedCursor,
+            $options->since?->format(\DateTimeInterface::ATOM)
+        );
+        $result->createdBefore = $options->before?->format(\DateTimeInterface::ATOM);
 
         $newCursor = null;
         try {
@@ -52,13 +57,13 @@ class NewsletterImporter
         } finally {
             // Keep the progress, even if the list could not be fetched completely
             if ($newCursor !== null) {
-                $this->importCursor->set($importSource, $newCursor);
+                $this->importCursor->set($stateKey, $newCursor);
             }
         }
-        $result->cursor = $newCursor ?? $cursor;
+        $result->cursor = $newCursor ?? $storedCursor;
         $this->logger->info(sprintf(
             'Import from %s: %d created, %d skipped, %d unavailable, %d failed.',
-            $importSource,
+            $stateKey,
             $result->created,
             $result->skipped,
             $result->unavailable,
@@ -134,8 +139,6 @@ class NewsletterImporter
         $filesByField = ['images' => [], 'attachments' => [], 'inline_files' => []];
         /** @var array<string, File> $filesByUrl */
         $filesByUrl = [];
-        /** @var array<string, File> $filesByAssetKey */
-        $filesByAssetKey = [];
         foreach (self::FILE_FIELDS as $apiField => $fieldName) {
             foreach ($newsletter[$apiField] ?? [] as $asset) {
                 $url = is_array($asset) ? (string)($asset['url'] ?? '') : '';
@@ -143,7 +146,7 @@ class NewsletterImporter
                     throw new ImportException(sprintf('An entry of "%s" has no URL.', $apiField), 1762862902);
                 }
                 try {
-                    $file = $this->assetDownloader->importFile($url, $asset['filename'] ?? null, $asset['hash'] ?? null, $baseFolder, $subfolderName);
+                    $file = $this->assetDownloader->importFile($url, $asset['filename'] ?? null, $asset['hash'] ?? null, $baseFolder, $subfolderName, $options->downloadDelay);
                 } catch (PermanentDownloadException $e) {
                     // Retrying would block all following runs; the newsletter is imported without this file
                     $message = sprintf('Newsletter %s: %s The file is missing in TYPO3%s.', $key, $e->getMessage(), isset($asset['expiresAt']) ? ' (expiry date in Campus Mails: ' . $asset['expiresAt'] . ')' : '');
@@ -153,34 +156,26 @@ class NewsletterImporter
                 }
                 $filesByField[$fieldName][] = $file;
                 $filesByUrl[$url] = $file;
-                if (($asset['key'] ?? '') !== '') {
-                    $filesByAssetKey[(string)$asset['key']] = $file;
-                }
             }
         }
 
         $html = (string)($newsletter['html'] ?? '');
         $html = $this->htmlProcessor->removeWebViewLinks($html, $options->host);
         $html = $this->htmlProcessor->removeActiveContent($html);
-        // Campus Mails links resized image variants and further files, which are not listed as images or attachments
+        // Expired files are no longer listed as images or attachments, but may still be linked in the HTML.
+        // Other files of Campus Mails linked in the HTML are downloaded as well.
         foreach ($this->htmlProcessor->findFileUrls($html, $options->host) as $url) {
             if (isset($filesByUrl[$url])) {
                 continue;
             }
             try {
-                $file = $this->assetDownloader->importFile($url, null, null, $baseFolder, $subfolderName);
+                $file = $this->assetDownloader->importFile($url, null, null, $baseFolder, $subfolderName, $options->downloadDelay);
                 if (!$this->containsFile($filesByField, $file)) {
                     $filesByField['inline_files'][] = $file;
                 }
                 $filesByUrl[$url] = $file;
             } catch (DownloadException $e) {
-                $assetKey = $this->htmlProcessor->getAssetKeyFromUrl($url);
-                if ($assetKey !== null && isset($filesByAssetKey[$assetKey])) {
-                    $filesByUrl[$url] = $filesByAssetKey[$assetKey];
-                    $message = sprintf('Newsletter %s: %s Using the original image instead.', $key, $e->getMessage());
-                } else {
-                    $message = sprintf('Newsletter %s: %s The link still points to Campus Mails.', $key, $e->getMessage());
-                }
+                $message = sprintf('Newsletter %s: %s The link still points to Campus Mails.', $key, $e->getMessage());
                 $result->addWarning($message);
                 $this->logger->warning($message, ['importSource' => $options->importSource]);
             }
@@ -205,6 +200,8 @@ class NewsletterImporter
             'dispatched_at' => $this->toTimestamp($newsletter['dispatchedAt'] ?? null),
             'source_created_at' => $this->toTimestamp($newsletter['createdAt'] ?? null),
             'web_view_url' => (string)($newsletter['webViewUrl'] ?? ''),
+            'cm_mandator_id' => (int)($newsletter['mandator']['id'] ?? 0),
+            'cm_mandator_name' => mb_substr((string)($newsletter['mandator']['name'] ?? ''), 0, 255),
             'html' => $html,
             'cm_import_source' => $options->importSource,
             'cm_import_id' => (int)($newsletter['id'] ?? 0),
@@ -227,6 +224,17 @@ class NewsletterImporter
             }
         }
         return false;
+    }
+
+    /**
+     * @return string|null the later of both ISO 8601 dates
+     */
+    private function getLaterDate(?string $date, ?string $otherDate): ?string
+    {
+        if ($date === null || $otherDate === null) {
+            return $date ?? $otherDate;
+        }
+        return $this->toTimestamp($otherDate) > $this->toTimestamp($date) ? $otherDate : $date;
     }
 
     private function getFolderName(string $key): string

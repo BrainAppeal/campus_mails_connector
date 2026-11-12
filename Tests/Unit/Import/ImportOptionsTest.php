@@ -45,7 +45,7 @@ final class ImportOptionsTest extends UnitTestCase
             'empty API key' => ['https://mails.example.org', '', 1, ImportOptions::DEFAULT_FOLDER, 0, 0],
             'pid 0' => ['https://mails.example.org', 'key', 0, ImportOptions::DEFAULT_FOLDER, 0, 0],
             'folder without storage' => ['https://mails.example.org', 'key', 1, '/campus_mails/', 0, 0],
-            'negative language' => ['https://mails.example.org', 'key', 1, ImportOptions::DEFAULT_FOLDER, -1, 0],
+            'language below -1' => ['https://mails.example.org', 'key', 1, ImportOptions::DEFAULT_FOLDER, -2, 0],
             'negative limit' => ['https://mails.example.org', 'key', 1, ImportOptions::DEFAULT_FOLDER, 0, -1],
         ];
     }
@@ -57,5 +57,36 @@ final class ImportOptionsTest extends UnitTestCase
         $this->expectException(\InvalidArgumentException::class);
 
         new ImportOptions($baseUrl, $apiKey, $pid, $folder, $language, null, false, $limit);
+    }
+
+    #[Test]
+    public function theStateKeyContainsTheSortedMandators(): void
+    {
+        self::assertSame('mails.example.org', (new ImportOptions('mails.example.org', 'key', 1))->getStateKey());
+        self::assertSame('mails.example.org:mandator=1,3', (new ImportOptions('mails.example.org', 'key', 1, mandators: [3, 1, 3]))->getStateKey());
+    }
+
+    /**
+     * @return array<string, array{\DateTimeImmutable|null, \DateTimeImmutable|null, list<int>, float}>
+     */
+    public static function invalidFiltersDataProvider(): array
+    {
+        return [
+            'start date after end date' => [new \DateTimeImmutable('2026-02-01'), new \DateTimeImmutable('2026-01-01'), [], 1.0],
+            'mandator 0' => [null, null, [0], 1.0],
+            'negative download delay' => [null, null, [], -1.0],
+        ];
+    }
+
+    /**
+     * @param list<int> $mandators
+     */
+    #[Test]
+    #[DataProvider('invalidFiltersDataProvider')]
+    public function invalidFiltersAreRejected(?\DateTimeImmutable $since, ?\DateTimeImmutable $before, array $mandators, float $downloadDelay): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new ImportOptions('https://mails.example.org', 'key', 1, since: $since, before: $before, mandators: $mandators, downloadDelay: $downloadDelay);
     }
 }

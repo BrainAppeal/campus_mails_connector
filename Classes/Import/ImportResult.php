@@ -31,6 +31,11 @@ final class ImportResult
     public ?string $createdAfter = null;
 
     /**
+     * End of the requested period (exclusive)
+     */
+    public ?string $createdBefore = null;
+
+    /**
      * Stored import state after the run
      */
     public ?string $cursor = null;

@@ -45,7 +45,7 @@ $tca = [
                 --div--;' . $ll . '.tab.files,
                     images, attachments, inline_files,
                 --div--;' . $ll . '.tab.import,
-                    cm_import_source, cm_import_id, cm_import_key, source_created_at, cm_imported_at,
+                    cm_import_source, cm_mandator_name, cm_mandator_id, cm_import_id, cm_import_key, source_created_at, cm_imported_at,
                 --div--;LLL:EXT:core/Resources/Private/Language/Form/locallang_tabs.xlf:language,
                     sys_language_uid,
                 --div--;LLL:EXT:core/Resources/Private/Language/Form/locallang_tabs.xlf:access,
@@ -138,6 +138,26 @@ $tca = [
         'cm_import_source' => [
             'exclude' => true,
             'label' => $ll . '.cm_import_source',
+            'config' => [
+                'type' => 'input',
+                'searchable' => false,
+                'size' => 30,
+                'readOnly' => true,
+            ],
+        ],
+        'cm_mandator_id' => [
+            'exclude' => true,
+            'label' => $ll . '.cm_mandator_id',
+            'config' => [
+                'type' => 'number',
+                'size' => 10,
+                'readOnly' => true,
+                'default' => 0,
+            ],
+        ],
+        'cm_mandator_name' => [
+            'exclude' => true,
+            'label' => $ll . '.cm_mandator_name',
             'config' => [
                 'type' => 'input',
                 'searchable' => false,

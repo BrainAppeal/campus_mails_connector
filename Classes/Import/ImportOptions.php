@@ -12,6 +12,11 @@ final class ImportOptions
     public const DEFAULT_FOLDER = '1:/campus_mails/';
 
     /**
+     * Pause between two file downloads in seconds; Campus Mails limits the number of requests in a short time
+     */
+    public const DEFAULT_DOWNLOAD_DELAY = 1.0;
+
+    /**
      * Base URL without trailing slash and without the "/api" path, e.g. "https://mails.example.org"
      */
     public readonly string $baseUrl;
@@ -23,6 +28,16 @@ final class ImportOptions
 
     public readonly string $importSource;
 
+    /**
+     * @var list<int>
+     */
+    public readonly array $mandators;
+
+    /**
+     * @param \DateTimeImmutable|null $since only newsletters created at or after this date
+     * @param \DateTimeImmutable|null $before only newsletters created before this date
+     * @param list<int> $mandators only newsletters of these mandators of Campus Mails; empty: all
+     */
     public function __construct(
         string $baseUrl,
         public readonly string $apiKey,
@@ -32,6 +47,9 @@ final class ImportOptions
         public readonly ?\DateTimeImmutable $since = null,
         public readonly bool $full = false,
         public readonly int $limit = 0,
+        public readonly ?\DateTimeImmutable $before = null,
+        array $mandators = [],
+        public readonly float $downloadDelay = self::DEFAULT_DOWNLOAD_DELAY,
     ) {
         $baseUrl = trim($baseUrl);
         if (!preg_match('#^https?://#i', $baseUrl)) {
@@ -52,13 +70,36 @@ final class ImportOptions
         if (!preg_match('#^\d+:/#', $folderIdentifier)) {
             throw new \InvalidArgumentException(sprintf('Invalid folder "%s", expected a combined identifier like "1:/campus_mails/".', $folderIdentifier), 1762862404);
         }
-        if ($languageUid < 0 || $limit < 0) {
-            throw new \InvalidArgumentException('The language and the limit must not be negative.', 1762862405);
+        // -1: all languages
+        if ($languageUid < -1 || $limit < 0) {
+            throw new \InvalidArgumentException('The language must be -1 or greater, the limit must not be negative.', 1762862405);
+        }
+        if ($since !== null && $before !== null && $since >= $before) {
+            throw new \InvalidArgumentException('The start date must be before the end date.', 1762862406);
+        }
+        foreach ($mandators as $mandator) {
+            if ($mandator <= 0) {
+                throw new \InvalidArgumentException('The mandator ids must be greater than 0.', 1762862407);
+            }
+        }
+        if ($downloadDelay < 0) {
+            throw new \InvalidArgumentException('The download delay must not be negative.', 1762862408);
         }
         $this->baseUrl = $baseUrl;
         $this->host = strtolower($host);
         $port = parse_url($baseUrl, PHP_URL_PORT);
         $this->importSource = $this->host . (is_int($port) ? ':' . $port : '');
+        $mandators = array_values(array_unique($mandators));
+        sort($mandators);
+        $this->mandators = $mandators;
+    }
+
+    /**
+     * Identifies the stored import state: imports of different mandators of the same instance proceed independently
+     */
+    public function getStateKey(): string
+    {
+        return $this->importSource . ($this->mandators !== [] ? ':mandator=' . implode(',', $this->mandators) : '');
     }
 
     /**

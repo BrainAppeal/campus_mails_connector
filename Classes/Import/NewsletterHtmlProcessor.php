@@ -30,19 +30,6 @@ class NewsletterHtmlProcessor
     }
 
     /**
-     * Returns the asset key of a Campus Mails file URL. Resized variants of an image share the key of the original.
-     */
-    public function getAssetKeyFromUrl(string $url): ?string
-    {
-        $path = (string)parse_url($url, PHP_URL_PATH);
-        $segments = explode('/', trim($path, '/'));
-        if (count($segments) < 4 || $segments[0] !== 'mail' || $segments[2] === '') {
-            return null;
-        }
-        return $segments[2];
-    }
-
-    /**
      * Replaces URLs as they are and in their HTML-encoded form ("&" as "&amp;")
      *
      * @param array<string, string> $replacements original URL => new URL
@@ -67,15 +54,18 @@ class NewsletterHtmlProcessor
 
     /**
      * Removes the link to the web view in Campus Mails, which expires and is pointless in the archive.
-     * The paragraph "weblink" of the Campus Mails templates is removed completely; other links to
-     * the web view are replaced by their text.
+     * Campus Mails marks it as section "webViewLink" with HTML comments; the section is removed including
+     * the markers, the markers of other sections are removed as well. Remaining links to the web view
+     * are replaced by their text.
      */
     public function removeWebViewLinks(string $html, string $host): string
     {
-        $webViewPattern = '#https?://' . preg_quote($host, '#') . '(?::\d+)?/newsletter/web-view/#i';
-        $html = $this->replaceCallback(
-            '#<p\b[^>]*\bclass\s*=\s*["\'][^"\']*\bweblink\b[^"\']*["\'][^>]*>.*?</p\s*>#is',
-            static fn(array $match): string => preg_match($webViewPattern, $match[0]) ? '' : $match[0],
+        $html = $this->replace(
+            [
+                '#<!--\s*SECTION_BEGIN:webViewLink\s*-->.*?<!--\s*SECTION_END:webViewLink\s*-->#s',
+                '#<!--\s*SECTION_(?:BEGIN|END):[A-Za-z0-9_-]+\s*-->#',
+            ],
+            '',
             $html
         );
         return $this->replace(

@@ -21,6 +21,7 @@ use TYPO3\CMS\Core\Core\Bootstrap;
 use TYPO3\CMS\Core\Locking\Exception\LockAcquireWouldBlockException;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 #[AsCommand(
     name: 'campusmails:import',
@@ -53,10 +54,13 @@ class ImportCommand extends Command
             ->addArgument('pid', InputArgument::REQUIRED, 'Uid of the page (storage folder) for the newsletter records')
             ->addOption('api-key', null, InputOption::VALUE_REQUIRED, 'API key with permission "read newsletters only". Default: environment variable ' . self::API_KEY_ENVIRONMENT_VARIABLE)
             ->addOption('folder', null, InputOption::VALUE_REQUIRED, 'Folder for images and attachments as combined identifier', ImportOptions::DEFAULT_FOLDER)
-            ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Language uid (sys_language_uid) of the imported newsletters', '0')
-            ->addOption('since', null, InputOption::VALUE_REQUIRED, 'Only newsletters created at or after this date (ISO 8601, e.g. 2026-01-01). Applies to the first run and to --full')
+            ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Language uid (sys_language_uid) of the imported newsletters, -1 = all languages', '0')
+            ->addOption('since', null, InputOption::VALUE_REQUIRED, 'Only newsletters created at or after this date (ISO 8601, e.g. 2026-01-01)')
+            ->addOption('until', null, InputOption::VALUE_REQUIRED, 'Only newsletters created up to this date (ISO 8601); a date without time includes the whole day')
+            ->addOption('mandator', null, InputOption::VALUE_REQUIRED, 'Only newsletters of these mandators of Campus Mails (comma-separated ids)')
             ->addOption('full', null, InputOption::VALUE_NONE, 'Check all newsletters again instead of only the new ones; finds newsletters whose web view was enabled later')
-            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Maximum number of new newsletters to process in this run (imported or failed), 0 = no limit', '0');
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Maximum number of new newsletters to process in this run (imported or failed), 0 = no limit', '0')
+            ->addOption('download-delay', null, InputOption::VALUE_REQUIRED, 'Pause between two file downloads in seconds; avoids the rate limit of Campus Mails', (string)ImportOptions::DEFAULT_DOWNLOAD_DELAY);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -77,7 +81,7 @@ class ImportCommand extends Command
         Bootstrap::initializeBackendAuthentication();
 
         $locker = $this->lockFactory->createLocker(
-            'campus_mails_import_' . sha1($options->importSource),
+            'campus_mails_import_' . sha1($options->getStateKey()),
             LockingStrategyInterface::LOCK_CAPABILITY_EXCLUSIVE | LockingStrategyInterface::LOCK_CAPABILITY_NOBLOCK
         );
         try {
@@ -86,11 +90,11 @@ class ImportCommand extends Command
             $isLocked = false;
         }
         if (!$isLocked) {
-            $io->warning(sprintf('Another import from %s is running.', $options->importSource));
+            $io->warning(sprintf('Another import from %s is running.', $options->getStateKey()));
             return Command::SUCCESS;
         }
         try {
-            $io->title(sprintf('Import newsletters from %s', $options->importSource));
+            $io->title(sprintf('Import newsletters from %s', $options->getStateKey()));
             $result = $this->newsletterImporter->run($options);
         } catch (ApiException $e) {
             $io->error($e->getMessage());
@@ -114,18 +118,30 @@ class ImportCommand extends Command
         if ($apiKey === '') {
             throw new \InvalidArgumentException(sprintf('No API key given. Use --api-key or the environment variable %s.', self::API_KEY_ENVIRONMENT_VARIABLE), 1762863001);
         }
-        $since = null;
-        if ((string)$input->getOption('since') !== '') {
-            try {
-                $since = new \DateTimeImmutable((string)$input->getOption('since'));
-            } catch (\Exception $e) {
-                throw new \InvalidArgumentException(sprintf('Invalid date for --since: %s', $input->getOption('since')), 1762863002, $e);
-            }
+        $since = $this->parseDate($input, 'since');
+        $until = $this->parseDate($input, 'until');
+        // A date without time includes the whole day
+        if ($until !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string)$input->getOption('until')))) {
+            $until = $until->modify('+1 day');
         }
-        foreach (['pid' => $input->getArgument('pid'), 'language' => $input->getOption('language'), 'limit' => $input->getOption('limit')] as $name => $value) {
+        foreach (['pid' => $input->getArgument('pid'), 'limit' => $input->getOption('limit')] as $name => $value) {
             if (!ctype_digit((string)$value)) {
                 throw new \InvalidArgumentException(sprintf('"%s" must be a non-negative integer.', $name), 1762863003);
             }
+        }
+        if (!preg_match('/^(?:-1|\d+)$/', (string)$input->getOption('language'))) {
+            throw new \InvalidArgumentException('"language" must be -1 or a non-negative integer.', 1762863004);
+        }
+        $mandators = [];
+        foreach (GeneralUtility::trimExplode(',', (string)$input->getOption('mandator'), true) as $mandator) {
+            if (!ctype_digit($mandator)) {
+                throw new \InvalidArgumentException(sprintf('Invalid mandator id "%s".', $mandator), 1762863005);
+            }
+            $mandators[] = (int)$mandator;
+        }
+        $downloadDelay = (string)$input->getOption('download-delay');
+        if (!is_numeric($downloadDelay)) {
+            throw new \InvalidArgumentException('"download-delay" must be a number of seconds.', 1762863006);
         }
         return new ImportOptions(
             (string)$input->getArgument('base-url'),
@@ -136,13 +152,33 @@ class ImportCommand extends Command
             $since,
             (bool)$input->getOption('full'),
             (int)$input->getOption('limit'),
+            $until,
+            $mandators,
+            (float)$downloadDelay,
         );
+    }
+
+    /**
+     * @throws \InvalidArgumentException
+     */
+    private function parseDate(InputInterface $input, string $optionName): ?\DateTimeImmutable
+    {
+        $value = trim((string)$input->getOption($optionName));
+        if ($value === '') {
+            return null;
+        }
+        try {
+            return new \DateTimeImmutable($value);
+        } catch (\Exception $e) {
+            throw new \InvalidArgumentException(sprintf('Invalid date for --%s: %s', $optionName, $value), 1762863002, $e);
+        }
     }
 
     private function writeResult(SymfonyStyle $io, ImportResult $result): void
     {
         $io->definitionList(
             ['Requested since (createdAt)' => $result->createdAfter ?? 'beginning'],
+            ['Requested before (createdAt)' => $result->createdBefore ?? '-'],
             ['Created' => (string)$result->created],
             ['Skipped (already imported)' => (string)$result->skipped],
             ['No longer available' => (string)$result->unavailable],

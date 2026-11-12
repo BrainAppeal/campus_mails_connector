@@ -38,6 +38,10 @@ class Newsletter extends AbstractEntity
      */
     protected ObjectStorage $inlineFiles;
 
+    protected int $cmMandatorId = 0;
+
+    protected string $cmMandatorName = '';
+
     protected string $cmImportSource = '';
 
     protected string $cmImportKey = '';
@@ -108,6 +112,16 @@ class Newsletter extends AbstractEntity
     public function getInlineFiles(): ObjectStorage
     {
         return $this->inlineFiles;
+    }
+
+    public function getCmMandatorId(): int
+    {
+        return $this->cmMandatorId;
+    }
+
+    public function getCmMandatorName(): string
+    {
+        return $this->cmMandatorName;
     }
 
     public function getCmImportSource(): string

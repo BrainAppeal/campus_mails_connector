@@ -12,11 +12,11 @@ use BrainAppeal\CampusMailsConnector\Import\ApiConnector;
 final class TestableApiConnector extends ApiConnector
 {
     /**
-     * @var list<int>
+     * @var list<float>
      */
     public array $waits = [];
 
-    protected function wait(int $seconds): void
+    protected function wait(float $seconds): void
     {
         $this->waits[] = $seconds;
     }
