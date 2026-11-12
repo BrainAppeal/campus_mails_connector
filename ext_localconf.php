@@ -12,10 +12,12 @@
  * @link      https://www.brain-appeal.com/
  */
 
+use BrainAppeal\CampusMailsConnector\Controller\NewsletterController;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Log\LogLevel;
 use TYPO3\CMS\Core\Log\Writer\Enum\Interval;
 use TYPO3\CMS\Core\Log\Writer\RotatingFileWriter;
+use TYPO3\CMS\Extbase\Utility\ExtensionUtility;
 
 defined('TYPO3') || die();
 
@@ -29,3 +31,26 @@ $GLOBALS['TYPO3_CONF_VARS']['LOG']['BrainAppeal']['CampusMailsConnector']['write
         ],
     ],
 ];
+
+ExtensionUtility::configurePlugin(
+    'CampusMailsConnector',
+    'NewsletterList',
+    [NewsletterController::class => 'list'],
+    [],
+    ExtensionUtility::PLUGIN_TYPE_CONTENT_ELEMENT
+);
+ExtensionUtility::configurePlugin(
+    'CampusMailsConnector',
+    'NewsletterShow',
+    [NewsletterController::class => 'show'],
+    [],
+    ExtensionUtility::PLUGIN_TYPE_CONTENT_ELEMENT
+);
+// HTML of the newsletter for the iframe of the detail view; rendered by its own page type, not selectable by editors
+ExtensionUtility::configurePlugin(
+    'CampusMailsConnector',
+    'NewsletterHtml',
+    [NewsletterController::class => 'html'],
+    [],
+    ExtensionUtility::PLUGIN_TYPE_CONTENT_ELEMENT
+);

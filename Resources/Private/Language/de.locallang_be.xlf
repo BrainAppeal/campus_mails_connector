@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" target-language="de" datatype="plaintext" original="EXT:campus_mails_connector/Resources/Private/Language/locallang_be.xlf" date="2026-11-12T00:00:00Z" product-name="campus_mails_connector">
+		<header/>
+		<body>
+			<trans-unit id="plugin.newsletter_list.title">
+				<source>Newsletter: list</source>
+				<target state="translated">Newsletter: Liste</target>
+			</trans-unit>
+			<trans-unit id="plugin.newsletter_list.description">
+				<source>List of the newsletters imported from Campus Mails, newest first, with pagination.</source>
+				<target state="translated">Liste der aus Campus Mails importierten Newsletter, neueste zuerst, mit Seitennavigation.</target>
+			</trans-unit>
+			<trans-unit id="plugin.newsletter_show.title">
+				<source>Newsletter: detail view</source>
+				<target state="translated">Newsletter: Detailansicht</target>
+			</trans-unit>
+			<trans-unit id="plugin.newsletter_show.description">
+				<source>Displays a newsletter from the list as it was sent, including its attachments.</source>
+				<target state="translated">Zeigt einen Newsletter aus der Liste so an, wie er versendet wurde, mit seinen Anhängen.</target>
+			</trans-unit>
+			<trans-unit id="flexform.sheet.settings">
+				<source>Settings</source>
+				<target state="translated">Einstellungen</target>
+			</trans-unit>
+			<trans-unit id="flexform.detailPid">
+				<source>Detail page</source>
+				<target state="translated">Detailseite</target>
+			</trans-unit>
+			<trans-unit id="flexform.detailPid.description">
+				<source>Page with the plugin "Newsletter: detail view". Default: TypoScript setting, otherwise the current page.</source>
+				<target state="translated">Seite mit dem Plugin „Newsletter: Detailansicht“. Standard: TypoScript-Einstellung, sonst die aktuelle Seite.</target>
+			</trans-unit>
+			<trans-unit id="flexform.itemsPerPage">
+				<source>Newsletters per page</source>
+				<target state="translated">Newsletter pro Seite</target>
+			</trans-unit>
+			<trans-unit id="flexform.listPid">
+				<source>List page</source>
+				<target state="translated">Listenseite</target>
+			</trans-unit>
+			<trans-unit id="flexform.listPid.description">
+				<source>Page for the link back to the list. Without a page, no link is displayed.</source>
+				<target state="translated">Seite für den Link zurück zur Liste. Ohne Seite wird kein Link angezeigt.</target>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

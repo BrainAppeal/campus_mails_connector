@@ -10,8 +10,9 @@ Die Newsletter werden vollständig in TYPO3 gespeichert, unabhängig von Campus 
 * Betreff, Versanddatum
 * der Newsletter als fertiges HTML, so wie die Empfänger ihn erhalten haben (ohne Personalisierung, Abmeldelink und Tracking)
 * Bilder und Anhänge als Dateien in FAL; das HTML verweist auf die lokalen Dateien
+* Mandant in Campus Mails (ID und Name)
 
-Die Darstellung auf der Webseite (Listen- und Detailansicht) ist nicht Teil der Extension, siehe [Hinweise zur Darstellung](#hinweise-zur-darstellung).
+Für die Darstellung bringt die Extension zwei Plugins mit: eine Liste mit Seitennavigation und eine Detailansicht, siehe [Darstellung im Frontend](#darstellung-im-frontend).
 
 ### Kompatibilität
 TYPO3 13.4 LTS - 14.3 LTS
@@ -32,7 +33,13 @@ Ohne den Haken bei „nur Newsletter lesen“ darf der Key alle Daten der API le
 3. Den API-Key als Umgebungsvariable `CAMPUS_MAILS_API_KEY` hinterlegen (z. B. in der `.env` des Servers).
    So landet der Key weder im Scheduler-Task noch in Datenbank-Dumps. Alternativ kann er mit `--api-key` übergeben werden.
 
-### 3. Import ausführen
+### 3. Frontend einrichten
+1. TypoScript einbinden: in Sites mit Site Sets das Set *Campus Mails Connector* (`brainappeal/campus-mails-connector`) als Abhängigkeit der Site eintragen, sonst im Root-Template das statische TypoScript *Campus Mails Connector*.
+2. Eine Seite mit dem Plugin *Newsletter: Liste* anlegen. Unter *Ausgangspunkt* den Ordner mit den Newslettern wählen, unter *Detailseite* die Seite aus Schritt 3.
+3. Eine Seite mit dem Plugin *Newsletter: Detailansicht* anlegen (z. B. als Unterseite, im Menü verborgen). Optional die Listenseite für den Link „Zurück zur Liste“ wählen.
+4. Optional sprechende URLs über Route Enhancer, siehe [Darstellung im Frontend](#darstellung-im-frontend).
+
+### 4. Import ausführen
 ```bash
 vendor/bin/typo3 campusmails:import https://mails.example.org 123
 ```
@@ -43,50 +50,116 @@ vendor/bin/typo3 campusmails:import https://mails.example.org 123
 | `pid` | uid des Ordners für die Newsletter |
 | `--api-key` | API-Key; Standard: Umgebungsvariable `CAMPUS_MAILS_API_KEY` |
 | `--folder` | Zielordner für Bilder und Anhänge, Standard `1:/campus_mails/`; jeder Newsletter erhält einen Unterordner |
-| `--language` | Sprache (`sys_language_uid`) der importierten Newsletter, Standard `0`; Campus Mails liefert keine Sprache |
-| `--since` | nur Newsletter ab diesem Datum (ISO 8601, z. B. `2026-01-01`); gilt für den ersten Lauf und für `--full` |
+| `--language` | Sprache (`sys_language_uid`) der importierten Newsletter, Standard `0`, `-1` = alle Sprachen; Campus Mails liefert keine Sprache |
+| `--since` | nur Newsletter, die an oder nach diesem Datum angelegt wurden (ISO 8601, z. B. `2026-01-01`); gilt für jeden Lauf |
+| `--until` | nur Newsletter, die bis zu diesem Datum angelegt wurden; ein Datum ohne Uhrzeit schließt den ganzen Tag ein |
+| `--mandator` | nur Newsletter dieser Mandanten von Campus Mails (IDs, durch Komma getrennt), z. B. für ein Archiv je Mandant |
 | `--full` | alle Newsletter erneut prüfen statt nur der neuen (siehe unten) |
 | `--limit` | höchstens so viele neue Newsletter je Lauf verarbeiten, `0` = alle |
+| `--download-delay` | Pause zwischen zwei Datei-Downloads in Sekunden, Standard `1`; `0`, wenn der TYPO3-Server von der Ratenbegrenzung ausgenommen ist |
+
+Beispiel: alle Newsletter, die 2026 angelegt wurden: `--since=2026-01-01 --until=2026-12-31`.
+
+Mehrsprachige Seiten: Mit `--language=-1` erscheinen die Newsletter in allen Sprachen der Site. Mit `0` erscheinen sie nur in der Standardsprache und in Sprachen mit Fallback.
 
 Der Zielordner muss in einem öffentlichen Speicher liegen (z. B. `fileadmin`).
 
-### 4. Regelmäßig ausführen
+### 5. Regelmäßig ausführen
 Im Scheduler einen Task „Konsolenbefehle ausführen“ (*Execute console commands*) mit dem Befehl `campusmails:import` anlegen, z. B. stündlich.
-Für jede Campus-Mails-Instanz wird ein eigener Task angelegt.
+Für jede Campus-Mails-Instanz (bzw. jeden Mandanten bei `--mandator`) wird ein eigener Task angelegt.
 
 Empfehlung: zusätzlich einmal pro Woche einen Task mit `--full`, siehe [Ablauf](#ablauf).
 
 ## Ablauf
 * Jeder Lauf fragt nur die Newsletter ab, die seit dem letzten Stand in Campus Mails angelegt wurden (`createdAt`).
-  Der Stand wird je Campus-Mails-Instanz in der TYPO3-Registry gespeichert.
+  Der Stand wird je Campus-Mails-Instanz in der TYPO3-Registry gespeichert, bei `--mandator` je Kombination aus Instanz und Mandanten.
+  Liegt `--since` nach dem gespeicherten Stand, beginnt der Lauf bei `--since`.
 * Bereits importierte Newsletter werden über ihren Schlüssel übersprungen. Das gilt auch für Newsletter, die in TYPO3 gelöscht wurden; sie werden nicht erneut importiert.
 * Campus Mails meldet keine Änderungen und Löschungen. Importierte Newsletter werden deshalb weder aktualisiert noch gelöscht.
 * Wird die Webansicht eines älteren Newsletters erst nachträglich erlaubt, findet ihn nur ein Lauf mit `--full`.
-* Bilder und Anhänge sind in Campus Mails nur bis zu ihrem Ablaufdatum abrufbar.
+* Bilder und Anhänge sind in Campus Mails nur bis zu ihrem Ablaufdatum abrufbar. Abgelaufene Dateien liefert die API nicht mehr in `images` und `attachments`, im HTML können sie aber noch verlinkt sein.
   * Schlägt ein Download vorübergehend fehl (z. B. Serverfehler, Zeitüberschreitung), wird der Newsletter nicht angelegt und beim nächsten Lauf erneut versucht.
-  * Ist eine Datei endgültig nicht mehr verfügbar (HTTP 404/410, z. B. nach dem Ablaufdatum) oder lehnt der Dateispeicher sie ab, wird der Newsletter ohne diese Datei angelegt und eine Warnung ausgegeben. So blockiert eine einzelne Datei nicht alle folgenden Läufe.
+  * Ist eine Datei endgültig nicht verfügbar (HTTP 410: abgelaufen, HTTP 404: unbekannt) oder lehnt der Dateispeicher sie ab, wird der Newsletter ohne diese Datei angelegt und eine Warnung ausgegeben. Der Link im HTML zeigt dann weiter auf Campus Mails. So blockiert eine einzelne Datei nicht alle folgenden Läufe.
+  * Für Tests in Campus Mails eine lange Ablaufzeit der Anhänge wählen.
+* Campus Mails begrenzt die Zahl der Anfragen. Dateien werden deshalb nacheinander mit einer Pause geladen (`--download-delay`). Antwortet der Server mit HTTP 429, wartet der Import die Zeit aus `Retry-After` ab (mindestens 5 Sekunden, steigend) und versucht es erneut.
+  Alle Anfragen senden den User-Agent `TYPO3-CampusMailsConnector`. Damit kann Campus Mails den TYPO3-Server von der Begrenzung ausnehmen (alternativ über die IP-Adresse).
 * TYPO3 akzeptiert nur Dateien, deren Endung zum Inhalt passt. Passt die Endung aus Campus Mails nicht (z. B. `.png` für ein JPEG), wird sie anhand des erkannten MIME-Typs korrigiert.
 * Dateien mit gleichem Inhalt werden nur einmal gespeichert (Abgleich über SHA-1).
-* Im HTML verlinkte Dateien, die Campus Mails nicht als Bild oder Anhang liefert (z. B. verkleinerte Bildvarianten), werden ebenfalls heruntergeladen und im Feld „Weitere im HTML verwendete Dateien“ referenziert.
-* Der Link zur Webansicht in Campus Mails wird aus dem HTML entfernt, ebenso Skripte, Event-Handler-Attribute und `javascript:`-Links.
+* Im HTML verlinkte Dateien von Campus Mails, die nicht als Bild oder Anhang geliefert werden, werden ebenfalls heruntergeladen, soweit verfügbar, und im Feld „Weitere im HTML verwendete Dateien“ referenziert.
+  Bilder anderer Server (z. B. der Hochschule) bleiben extern verlinkt.
+* Der Link zur Webansicht in Campus Mails wird aus dem HTML entfernt: der Abschnitt zwischen `<!-- SECTION_BEGIN:webViewLink -->` und `<!-- SECTION_END:webViewLink -->`, außerdem alle übrigen Abschnittsmarkierungen und sonstige Links auf die Webansicht.
+  Ebenso entfernt werden Skripte, Event-Handler-Attribute und `javascript:`-Links.
 * Gleichzeitige Läufe für dieselbe Instanz werden durch eine Sperre verhindert.
 
 Protokoll: `var/log/typo3_campus_mails_connector_*.log` (im Kontext *Development* mit Debug-Ausgaben, sonst ab Warnungen).
 
-## Hinweise zur Darstellung
-Für die Darstellung stehen das Extbase-Model `BrainAppeal\CampusMailsConnector\Domain\Model\Newsletter` und das Repository `NewsletterRepository` (sortiert nach Versanddatum, neueste zuerst) zur Verfügung.
+## Darstellung im Frontend
 
-* **HTML isoliert ausgeben.** Das Feld `html` enthält ein vollständiges HTML-Dokument mit eigenen Styles. Es darf nicht direkt in die Seite eingefügt werden,
-  sondern gehört in ein `iframe` mit `sandbox`-Attribut ohne `allow-scripts`, z. B. per `srcdoc`:
-  ```html
-  <iframe sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="{newsletter.html}" title="{newsletter.subject}"></iframe>
-  ```
-  Fluid maskiert `{newsletter.html}` dabei automatisch, wie es `srcdoc` erfordert.
-* **Content Security Policy.** Newsletter verwenden Inline-Styles und Bilder aus `/fileadmin/`. Eine CSP der Webseite muss das für das `iframe` zulassen.
-* **Links.** Bild- und Datei-URLs beginnen mit `/fileadmin/...`. Bei einer Installation in einem Unterverzeichnis müssen sie angepasst werden.
-* **Detail-URL.** Das Feld `slug` wird beim Import aus dem Betreff erzeugt und kann für einen Route Enhancer verwendet werden.
-* **Cache.** Beim Import leert TYPO3 den Cache der Ordnerseite und die Cache-Tags `tx_campusmailsconnector_domain_model_newsletter`.
-  Seiten mit Listen- oder Detailansicht sollten mit diesem Tag versehen werden, damit neue Newsletter sofort erscheinen.
+### Plugins
+| Plugin | Inhalt | Einstellungen |
+|---|---|---|
+| *Newsletter: Liste* | Betreff und Versanddatum, neueste zuerst, mit Seitennavigation | Ausgangspunkt (Ordner), Detailseite, Newsletter pro Seite |
+| *Newsletter: Detailansicht* | Betreff, Versanddatum, der Newsletter in einem `iframe`, Anhänge zum Download | Listenseite für den Link zurück |
+
+Der Betreff des Newsletters wird als Seitentitel der Detailseite verwendet. Unbekannte oder versteckte Newsletter ergeben „404 Not Found“.
+
+### Newsletter im iframe
+Der Newsletter ist ein vollständiges HTML-Dokument mit eigenen Styles und wird deshalb nicht direkt in die Seite eingefügt.
+Die Detailansicht lädt ihn in ein `iframe` über einen eigenen Seitentyp (`typeNum` `1762870`, Konstante `plugin.tx_campusmailsconnector.htmlPageType`):
+
+* Der Seitentyp gibt nur das HTML des Newsletters aus, mit eigenem `Content-Security-Policy`-Header (Konstante `plugin.tx_campusmailsconnector.htmlContentSecurityPolicy`).
+  Dieser ersetzt die CSP der Webseite, die Inline-Styles des Newsletters sonst blockieren würde. Die TYPO3-Core-CSP greift nicht, wenn bereits ein Header gesetzt ist; für EXT:brain_frontend_csp wird `config.CSPHeader.enable = 0` gesetzt. Andere CSP-Lösungen müssen für diesen Seitentyp ebenfalls abgeschaltet werden.
+* Die CSP-Direktive `sandbox` und das `sandbox`-Attribut des `iframe` (jeweils ohne `allow-scripts`) verhindern Skripte, auch wenn die URL direkt aufgerufen wird.
+  `allow-same-origin` erlaubt dem Skript `NewsletterFrame.js` der Detailseite, die Höhe des `iframe` an den Inhalt anzupassen.
+* Links im Newsletter öffnen sich in einem neuen Fenster (`<base target="_blank">`).
+* Die CSP der Webseite muss das `iframe` von der eigenen Domain erlauben (`frame-src 'self'` bzw. `default-src 'self'`).
+* Die Standard-CSP des Newsletters erlaubt Bilder, Styles und Schriften von `https:`, weil Newsletter Bilder anderer Server enthalten können. Für mehr Datenschutz auf `'self' data:` einschränken; externe Bilder fehlen dann.
+
+### Templates und Einstellungen
+Die Templates liegen in `Resources/Private/Templates/Newsletter/` und können über die Konstanten `plugin.tx_campusmailsconnector.view.templateRootPath` (sowie `partialRootPath`, `layoutRootPath`) überschrieben werden.
+Weitere Konstanten: `persistence.storagePid`, `settings.detailPid`, `settings.itemsPerPage`, `settings.dateFormat`. Werte aus dem Plugin haben Vorrang, leere Werte im Plugin überschreiben die Konstanten nicht.
+
+Das Markup ist schlicht und verwendet für die Seitennavigation die Klassen von Bootstrap (`pagination`, `page-item`, `page-link`).
+
+### Sprechende URLs
+Beispiel für die Site-Konfiguration. Der Pfad der Seitennavigation darf sich nicht mit anderen Route Enhancern ohne `limitToPages` überschneiden (z. B. `/seite-{page}` von EXT:news).
+```yaml
+routeEnhancers:
+  CampusMailsNewsletterList:
+    type: Extbase
+    extension: CampusMailsConnector
+    plugin: NewsletterList
+    routes:
+      - { routePath: '/seite/{page}', _controller: 'Newsletter::list', _arguments: { page: currentPage } }
+    defaultController: 'Newsletter::list'
+    requirements: { page: '\d+' }
+    aspects:
+      page: { type: StaticRangeMapper, start: '1', end: '1000' }
+  CampusMailsNewsletterShow:
+    type: Extbase
+    extension: CampusMailsConnector
+    plugin: NewsletterShow
+    routes:
+      - { routePath: '/{newsletter}', _controller: 'Newsletter::show' }
+    defaultController: 'Newsletter::show'
+    aspects:
+      newsletter: { type: PersistedAliasMapper, tableName: tx_campusmailsconnector_domain_model_newsletter, routeFieldName: slug }
+  CampusMailsNewsletterHtml:
+    type: Extbase
+    extension: CampusMailsConnector
+    plugin: NewsletterHtml
+    routes:
+      - { routePath: '/{newsletter}/html', _controller: 'Newsletter::html' }
+    defaultController: 'Newsletter::html'
+    aspects:
+      newsletter: { type: PersistedAliasMapper, tableName: tx_campusmailsconnector_domain_model_newsletter, routeFieldName: slug }
+```
+Das Feld `slug` wird beim Import aus dem Betreff erzeugt; gleiche Betreffe erhalten eine Nummer.
+
+### Cache und eigene Ausgaben
+* Liste und Detailansicht setzen die Cache-Tags `tx_campusmailsconnector_domain_model_newsletter` bzw. `tx_campusmailsconnector_domain_model_newsletter_<uid>`. Der Import leert diese Tags, neue Newsletter erscheinen sofort.
+* Für eigene Ausgaben stehen das Extbase-Model `BrainAppeal\CampusMailsConnector\Domain\Model\Newsletter` und das Repository `NewsletterRepository` (sortiert nach Versanddatum, neueste zuerst) zur Verfügung.
+* Bild- und Datei-URLs im HTML beginnen mit `/fileadmin/...`. Bei einer Installation in einem Unterverzeichnis müssen sie angepasst werden.
 
 ## Entwicklung
 ```bash

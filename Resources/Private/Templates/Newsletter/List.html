@@ -1,0 +1,24 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Default" />
+
+<f:section name="content">
+    <f:if condition="{paginator.paginatedItems}">
+        <f:then>
+            <ul class="campus-mails-newsletter-list">
+                <f:for each="{paginator.paginatedItems}" as="newsletter">
+                    <li class="campus-mails-newsletter-list__item">
+                        <f:if condition="{newsletter.dispatchedAt}">
+                            <time class="campus-mails-newsletter-list__date" datetime="{f:format.date(date: newsletter.dispatchedAt, format: 'c')}">{f:format.date(date: newsletter.dispatchedAt, format: settings.dateFormat)}</time>
+                        </f:if>
+                        <f:link.action class="campus-mails-newsletter-list__link" action="show" controller="Newsletter" pluginName="NewsletterShow" pageUid="{settings.detailPid}" arguments="{newsletter: newsletter.uid}">{newsletter.subject}</f:link.action>
+                    </li>
+                </f:for>
+            </ul>
+            <f:render partial="Newsletter/Pagination" arguments="{pagination: pagination, paginator: paginator}" />
+        </f:then>
+        <f:else>
+            <p class="campus-mails-newsletter-list__empty"><f:translate key="list.empty" extensionName="CampusMailsConnector" /></p>
+        </f:else>
+    </f:if>
+</f:section>
+</html>

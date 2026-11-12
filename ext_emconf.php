@@ -13,13 +13,13 @@
  */
 $EM_CONF['campus_mails_connector'] = [
     'title' => 'Campus Mails Connector',
-    'description' => 'Imports newsletters sent with Campus Mails into TYPO3, including images and attachments, to build a newsletter archive.',
+    'description' => 'Imports newsletters sent with Campus Mails into TYPO3, including images and attachments, with plugins for a newsletter archive.',
     'category' => 'be',
     'author' => 'Brain Appeal DEV Team',
     'author_company' => 'Brain Appeal GmbH',
     'author_email' => 'info@brain-appeal.com',
     'state' => 'beta',
-    'version' => '0.1.0',
+    'version' => '0.2.0',
     'constraints' => [
         'depends' => [
             'typo3' => '13.4.0-14.3.99',

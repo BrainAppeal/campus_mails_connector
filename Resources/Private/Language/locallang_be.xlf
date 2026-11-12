@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="EXT:campus_mails_connector/Resources/Private/Language/locallang_be.xlf" date="2026-11-12T00:00:00Z" product-name="campus_mails_connector">
+		<header/>
+		<body>
+			<trans-unit id="plugin.newsletter_list.title">
+				<source>Newsletter: list</source>
+			</trans-unit>
+			<trans-unit id="plugin.newsletter_list.description">
+				<source>List of the newsletters imported from Campus Mails, newest first, with pagination.</source>
+			</trans-unit>
+			<trans-unit id="plugin.newsletter_show.title">
+				<source>Newsletter: detail view</source>
+			</trans-unit>
+			<trans-unit id="plugin.newsletter_show.description">
+				<source>Displays a newsletter from the list as it was sent, including its attachments.</source>
+			</trans-unit>
+			<trans-unit id="flexform.sheet.settings">
+				<source>Settings</source>
+			</trans-unit>
+			<trans-unit id="flexform.detailPid">
+				<source>Detail page</source>
+			</trans-unit>
+			<trans-unit id="flexform.detailPid.description">
+				<source>Page with the plugin "Newsletter: detail view". Default: TypoScript setting, otherwise the current page.</source>
+			</trans-unit>
+			<trans-unit id="flexform.itemsPerPage">
+				<source>Newsletters per page</source>
+			</trans-unit>
+			<trans-unit id="flexform.listPid">
+				<source>List page</source>
+			</trans-unit>
+			<trans-unit id="flexform.listPid.description">
+				<source>Page for the link back to the list. Without a page, no link is displayed.</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

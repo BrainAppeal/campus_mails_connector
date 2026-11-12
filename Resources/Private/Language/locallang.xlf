@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="EXT:campus_mails_connector/Resources/Private/Language/locallang.xlf" date="2026-11-12T00:00:00Z" product-name="campus_mails_connector">
+		<header/>
+		<body>
+			<trans-unit id="list.empty">
+				<source>No newsletters available.</source>
+			</trans-unit>
+			<trans-unit id="pagination.label">
+				<source>Pages</source>
+			</trans-unit>
+			<trans-unit id="pagination.previous">
+				<source>Previous</source>
+			</trans-unit>
+			<trans-unit id="pagination.next">
+				<source>Next</source>
+			</trans-unit>
+			<trans-unit id="show.dispatchedAt">
+				<source>Sent on</source>
+			</trans-unit>
+			<trans-unit id="show.attachments">
+				<source>Attachments</source>
+			</trans-unit>
+			<trans-unit id="show.back">
+				<source>Back to the list</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

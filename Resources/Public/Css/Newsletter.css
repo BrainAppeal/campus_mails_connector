@@ -1,0 +1,7 @@
+.campus-mails-newsletter__frame {
+    display: block;
+    width: 100%;
+    /* Until NewsletterFrame.js adjusts the height to the content */
+    height: 80vh;
+    border: 0;
+}

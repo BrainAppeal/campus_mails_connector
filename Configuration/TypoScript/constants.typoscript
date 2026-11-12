@@ -1,0 +1,26 @@
+plugin.tx_campusmailsconnector {
+    view {
+        # cat=plugin.tx_campusmailsconnector/file; type=string; label=Path to template root (FE)
+        templateRootPath =
+        # cat=plugin.tx_campusmailsconnector/file; type=string; label=Path to template partials (FE)
+        partialRootPath =
+        # cat=plugin.tx_campusmailsconnector/file; type=string; label=Path to template layouts (FE)
+        layoutRootPath =
+    }
+    persistence {
+        # cat=plugin.tx_campusmailsconnector//a; type=string; label=Default storage PID: folder with the newsletters, if not selected in the plugin
+        storagePid =
+    }
+    settings {
+        # cat=plugin.tx_campusmailsconnector//b; type=int+; label=Detail page: default page with the plugin "Newsletter: detail view"
+        detailPid =
+        # cat=plugin.tx_campusmailsconnector//c; type=int+; label=Newsletters per page in the list
+        itemsPerPage = 10
+        # cat=plugin.tx_campusmailsconnector//d; type=string; label=Date format (PHP date())
+        dateFormat = d.m.Y
+    }
+    # cat=plugin.tx_campusmailsconnector//e; type=int+; label=Page type of the newsletter HTML in the iframe of the detail view
+    htmlPageType = 1762870
+    # cat=plugin.tx_campusmailsconnector//f; type=string; label=Content-Security-Policy of the newsletter HTML: replaces the policy of the website for the iframe; "sandbox" prevents scripts
+    htmlContentSecurityPolicy = default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox
+}

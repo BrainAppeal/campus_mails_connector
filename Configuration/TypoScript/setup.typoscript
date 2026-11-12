@@ -1,0 +1,60 @@
+plugin.tx_campusmailsconnector {
+    view {
+        templateRootPaths {
+            0 = EXT:campus_mails_connector/Resources/Private/Templates/
+            10 = {$plugin.tx_campusmailsconnector.view.templateRootPath}
+        }
+        partialRootPaths {
+            0 = EXT:campus_mails_connector/Resources/Private/Partials/
+            10 = {$plugin.tx_campusmailsconnector.view.partialRootPath}
+        }
+        layoutRootPaths {
+            0 = EXT:campus_mails_connector/Resources/Private/Layouts/
+            10 = {$plugin.tx_campusmailsconnector.view.layoutRootPath}
+        }
+    }
+    persistence {
+        storagePid = {$plugin.tx_campusmailsconnector.persistence.storagePid}
+    }
+    settings {
+        detailPid = {$plugin.tx_campusmailsconnector.settings.detailPid}
+        itemsPerPage = {$plugin.tx_campusmailsconnector.settings.itemsPerPage}
+        maximumNumberOfLinks = 5
+        dateFormat = {$plugin.tx_campusmailsconnector.settings.dateFormat}
+        htmlPageType = {$plugin.tx_campusmailsconnector.htmlPageType}
+    }
+    # Empty values of the plugin do not override the defaults above
+    ignoreFlexFormSettingsIfEmpty = detailPid,itemsPerPage,listPid
+}
+
+config.pageTitleProviders {
+    campusMailsNewsletter {
+        provider = BrainAppeal\CampusMailsConnector\PageTitle\NewsletterPageTitleProvider
+        before = record
+        after = altPageTitle
+    }
+}
+
+# HTML of a newsletter for the iframe of the detail view. The newsletter is a complete HTML document with its own
+# styles; the page type outputs it without the page template and with its own Content-Security-Policy.
+campusMailsNewsletterHtml = PAGE
+campusMailsNewsletterHtml {
+    typeNum = {$plugin.tx_campusmailsconnector.htmlPageType}
+    config {
+        disableAllHeaderCode = 1
+        admPanel = 0
+        debug = 0
+        index_enable = 0
+        additionalHeaders {
+            10.header = Content-Security-Policy: {$plugin.tx_campusmailsconnector.htmlContentSecurityPolicy}
+            20.header = X-Robots-Tag: noindex
+        }
+        # EXT:brain_frontend_csp would add the policy of the website as well
+        CSPHeader.enable = 0
+    }
+    10 = EXTBASEPLUGIN
+    10 {
+        extensionName = CampusMailsConnector
+        pluginName = NewsletterHtml
+    }
+}

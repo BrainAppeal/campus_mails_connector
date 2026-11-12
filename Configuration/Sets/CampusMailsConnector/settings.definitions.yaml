@@ -1,0 +1,64 @@
+categories:
+  campusMailsConnector:
+    label: 'Campus Mails Connector'
+  campusMailsConnector.templates:
+    label: 'Templates'
+    parent: campusMailsConnector
+  campusMailsConnector.newsletter:
+    label: 'Newsletter archive'
+    parent: campusMailsConnector
+
+settings:
+  plugin.tx_campusmailsconnector.view.templateRootPath:
+    label: 'Template root path'
+    category: campusMailsConnector.templates
+    description: 'Additional path to the frontend templates.'
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.view.partialRootPath:
+    label: 'Partial root path'
+    category: campusMailsConnector.templates
+    description: 'Additional path to the frontend partials.'
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.view.layoutRootPath:
+    label: 'Layout root path'
+    category: campusMailsConnector.templates
+    description: 'Additional path to the frontend layouts.'
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.persistence.storagePid:
+    label: 'Storage PID'
+    category: campusMailsConnector.newsletter
+    description: 'Folder with the newsletters, if not selected in the plugin.'
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.settings.detailPid:
+    label: 'Detail page'
+    category: campusMailsConnector.newsletter
+    description: 'Default page with the plugin "Newsletter: detail view".'
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.settings.itemsPerPage:
+    label: 'Newsletters per page'
+    category: campusMailsConnector.newsletter
+    type: int
+    default: 10
+  plugin.tx_campusmailsconnector.settings.dateFormat:
+    label: 'Date format'
+    category: campusMailsConnector.newsletter
+    description: 'Format of PHP date().'
+    type: string
+    default: 'd.m.Y'
+  plugin.tx_campusmailsconnector.htmlPageType:
+    label: 'Page type of the newsletter HTML'
+    category: campusMailsConnector.newsletter
+    description: 'Page type (typeNum) of the newsletter HTML in the iframe of the detail view.'
+    type: int
+    default: 1762870
+  plugin.tx_campusmailsconnector.htmlContentSecurityPolicy:
+    label: 'Content-Security-Policy of the newsletter HTML'
+    category: campusMailsConnector.newsletter
+    description: 'Replaces the policy of the website for the newsletter HTML in the iframe. "sandbox" without "allow-scripts" prevents scripts.'
+    type: string
+    default: "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox"

@@ -11,3 +11,7 @@ services:
       - '../Classes/Import/Exception/*'
       - '../Classes/Import/ImportOptions.php'
       - '../Classes/Import/ImportResult.php'
+
+  # The page title is read from the same instance by the PageTitleProviderManager
+  BrainAppeal\CampusMailsConnector\PageTitle\NewsletterPageTitleProvider:
+    public: true
