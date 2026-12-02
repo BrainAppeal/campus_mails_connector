@@ -13,10 +13,12 @@ use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Resource\File;
 
 /**
- * Imports new newsletters of one Campus Mails instance.
+ * Imports the newsletters of one Campus Mails instance.
  *
- * Campus Mails does not report changes or deletions, so existing newsletters are never updated or deleted.
- * The list is requested from the stored "createdAt" value onwards; known newsletters are skipped by their key.
+ * By default, the complete list (within the start date, end date and mandators) is requested. Known newsletters are
+ * skipped by their key, newsletters no longer listed are removed from TYPO3. Campus Mails does not report changes,
+ * so existing newsletters are never updated.
+ * A partial import requests the list only from the stored "createdAt" value onwards and does not remove newsletters.
  * The stored value only moves forward up to the first newsletter that failed, so that it is retried in the next run.
  */
 class NewsletterImporter
@@ -46,14 +48,15 @@ class NewsletterImporter
         $storedCursor = $this->importCursor->get($stateKey);
         // The start date applies to every run: the list starts at the later of the start date and the stored state
         $result->createdAfter = $this->getLaterDate(
-            $options->full ? null : $storedCursor,
+            $options->partial ? $storedCursor : null,
             $options->since?->format(\DateTimeInterface::ATOM)
         );
         $result->createdBefore = $options->before?->format(\DateTimeInterface::ATOM);
 
         $newCursor = null;
+        $listedKeys = [];
         try {
-            $this->importNewsletters($options, $result, $knownKeys, $newCursor);
+            $isListValid = $this->importNewsletters($options, $result, $knownKeys, $listedKeys, $newCursor);
         } finally {
             // Keep the progress, even if the list could not be fetched completely
             if ($newCursor !== null) {
@@ -61,12 +64,16 @@ class NewsletterImporter
             }
         }
         $result->cursor = $newCursor ?? $storedCursor;
+        if (!$options->partial) {
+            $this->removeObsoleteNewsletters($options, $result, $listedKeys, $isListValid);
+        }
         $this->logger->info(sprintf(
-            'Import from %s: %d created, %d skipped, %d unavailable, %d failed.',
+            'Import from %s: %d created, %d skipped, %d unavailable, %d removed, %d failed.',
             $stateKey,
             $result->created,
             $result->skipped,
             $result->unavailable,
+            $result->removed,
             $result->failed
         ));
         return $result;
@@ -74,11 +81,14 @@ class NewsletterImporter
 
     /**
      * @param array<string, true> $knownKeys
+     * @param array<string, true> $listedKeys receives the keys of all list entries
      * @param string|null $newCursor "createdAt" of the last newsletter before the first failed one
+     * @return bool false, if the list contained invalid entries
      * @throws ApiException
      */
-    private function importNewsletters(ImportOptions $options, ImportResult $result, array $knownKeys, ?string &$newCursor): void
+    private function importNewsletters(ImportOptions $options, ImportResult $result, array $knownKeys, array &$listedKeys, ?string &$newCursor): bool
     {
+        $isListValid = true;
         $isCursorBlocked = false;
         foreach ($this->apiConnector->fetchNewsletterList($options, $result->createdAfter) as $item) {
             $key = (string)($item['key'] ?? '');
@@ -86,15 +96,24 @@ class NewsletterImporter
             $iri = (string)($item['@id'] ?? '');
             if ($key === '' || $createdAt === '' || $iri === '') {
                 $result->addError(sprintf('Invalid list entry without key, createdAt or @id: %s', json_encode($item['id'] ?? null)));
+                $isListValid = false;
                 continue;
             }
+            $listedKeys[$key] = true;
             if (isset($knownKeys[$key])) {
                 $result->skipped++;
+            } elseif ($result->limitReached) {
+                // A full import reads the rest of the list to find the newsletters deleted in Campus Mails
+                continue;
             } else {
                 // Failed newsletters count as well, so that a systematic error does not try all newsletters
                 if ($options->limit > 0 && $result->created + $result->failed >= $options->limit) {
                     $result->limitReached = true;
-                    break;
+                    if ($options->partial) {
+                        break;
+                    }
+                    $isCursorBlocked = true;
+                    continue;
                 }
                 try {
                     if ($this->importNewsletter($options, $iri, $key, $result) !== null) {
@@ -116,6 +135,42 @@ class NewsletterImporter
             if (!$isCursorBlocked) {
                 $newCursor = $createdAt;
             }
+        }
+        return $isListValid;
+    }
+
+    /**
+     * Removes the newsletters in the scope of the run that are no longer listed by Campus Mails
+     *
+     * @param array<string, true> $listedKeys
+     */
+    private function removeObsoleteNewsletters(ImportOptions $options, ImportResult $result, array $listedKeys, bool $isListValid): void
+    {
+        $obsolete = $this->newsletterWriter->findObsoleteNewsletters($options, $listedKeys);
+        if ($obsolete === []) {
+            return;
+        }
+        if (!$isListValid) {
+            $result->addWarning(sprintf('The list contained invalid entries, so %d newsletters no longer listed by Campus Mails were not removed.', count($obsolete)));
+            return;
+        }
+        // An empty list may be caused by a wrong API key or mandator as well; deleting everything would be fatal
+        if ($listedKeys === []) {
+            $result->addWarning(sprintf('Campus Mails listed no newsletters, so %d existing newsletters were not removed for safety. Delete them manually if they were deleted in Campus Mails.', count($obsolete)));
+            return;
+        }
+        try {
+            $this->newsletterWriter->remove(array_keys($obsolete));
+            $result->removed = count($obsolete);
+            $this->logger->notice(
+                sprintf('Removed %d newsletters no longer listed by Campus Mails: %s', count($obsolete), implode(', ', $obsolete)),
+                ['importSource' => $options->importSource]
+            );
+        } catch (\Throwable $e) {
+            $result->failed++;
+            $message = sprintf('The newsletters no longer listed by Campus Mails could not be removed: %s', $e->getMessage());
+            $result->addError($message);
+            $this->logger->error($message, ['exception' => $e, 'importSource' => $options->importSource]);
         }
     }
 

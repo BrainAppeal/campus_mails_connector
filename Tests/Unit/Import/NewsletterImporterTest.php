@@ -44,6 +44,11 @@ final class NewsletterImporterTest extends UnitTestCase
      */
     private array $createdRecords = [];
 
+    /**
+     * @var list<int>|null uids passed to NewsletterWriter::remove()
+     */
+    private ?array $removedUids = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -60,6 +65,11 @@ final class NewsletterImporterTest extends UnitTestCase
                 return count($this->createdRecords);
             }
         );
+        $this->newsletterWriter->method('remove')->willReturnCallback(
+            function (array $uids): void {
+                $this->removedUids = $uids;
+            }
+        );
         $this->importCursor = $this->createMock(ImportCursor::class);
         $this->subject = new NewsletterImporter(
             $this->apiConnector,
@@ -71,9 +81,9 @@ final class NewsletterImporterTest extends UnitTestCase
         );
     }
 
-    private static function createOptions(bool $full = false, int $limit = 0, ?\DateTimeImmutable $since = null): ImportOptions
+    private static function createOptions(bool $partial = false, int $limit = 0, ?\DateTimeImmutable $since = null): ImportOptions
     {
-        return new ImportOptions('https://mails.example.org', 'secret', 5, '1:/campus_mails/', 0, $since, $full, $limit);
+        return new ImportOptions('https://mails.example.org', 'secret', 5, '1:/campus_mails/', 0, $since, $partial, $limit);
     }
 
     /**
@@ -126,7 +136,7 @@ final class NewsletterImporterTest extends UnitTestCase
         ], '2026-11-01T00:00:00+01:00');
         $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-03T00:00:00+01:00');
 
-        $result = $this->subject->run(self::createOptions());
+        $result = $this->subject->run(self::createOptions(partial: true));
 
         self::assertSame(2, $result->created);
         self::assertSame(1, $result->skipped);
@@ -209,9 +219,126 @@ final class NewsletterImporterTest extends UnitTestCase
         $this->setList([], '2026-01-01T00:00:00+01:00');
         $this->importCursor->expects(self::never())->method('set');
 
-        $result = $this->subject->run(self::createOptions(true, 0, new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
+        $result = $this->subject->run(self::createOptions(since: new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
 
         self::assertSame('2026-01-01T00:00:00+01:00', $result->createdAfter);
+    }
+
+    #[Test]
+    public function partialImportUsesTheCursor(): void
+    {
+        $this->importCursor->method('get')->willReturn('2026-11-05T00:00:00+01:00');
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([], '2026-11-05T00:00:00+01:00');
+        $this->importCursor->expects(self::never())->method('set');
+
+        $result = $this->subject->run(self::createOptions(partial: true));
+
+        self::assertSame('2026-11-05T00:00:00+01:00', $result->createdAfter);
+    }
+
+    #[Test]
+    public function fullImportRemovesNewslettersNoLongerListed(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-9' => true]);
+        $listedKeys = null;
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturnCallback(
+            static function (ImportOptions $options, array $keys) use (&$listedKeys): array {
+                $listedKeys = $keys;
+                return [7 => 'key-9'];
+            }
+        );
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00'),
+            $this->addNewsletter(2, '2026-11-02T00:00:00+01:00'),
+        ]);
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-02T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertSame(['key-1' => true, 'key-2' => true], $listedKeys);
+        self::assertSame([7], $this->removedUids);
+        self::assertSame(1, $result->removed);
+        self::assertSame(1, $result->created);
+        self::assertSame(1, $result->skipped);
+    }
+
+    #[Test]
+    public function partialImportDoesNotRemoveNewsletters(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-9' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => 'key-9']);
+        $this->setList([$this->addNewsletter(1, '2026-11-01T00:00:00+01:00')]);
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions(partial: true));
+
+        self::assertNull($this->removedUids);
+        self::assertSame(0, $result->removed);
+    }
+
+    #[Test]
+    public function newslettersAreNotRemovedIfTheListContainsInvalidEntries(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-9' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => 'key-9']);
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00'),
+            ['id' => 9, 'createdAt' => '2026-11-02T00:00:00+01:00'],
+        ]);
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertNull($this->removedUids);
+        self::assertSame(0, $result->removed);
+        self::assertCount(1, $result->warnings);
+    }
+
+    #[Test]
+    public function newslettersAreNotRemovedIfTheListIsEmpty(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-9' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => 'key-9']);
+        $this->setList([]);
+        $this->importCursor->expects(self::never())->method('set');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertNull($this->removedUids);
+        self::assertSame(0, $result->removed);
+        self::assertCount(1, $result->warnings);
+    }
+
+    #[Test]
+    public function fullImportReadsTheWholeListIfTheLimitIsReached(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-3' => true]);
+        $listedKeys = null;
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturnCallback(
+            static function (ImportOptions $options, array $keys) use (&$listedKeys): array {
+                $listedKeys = $keys;
+                return [];
+            }
+        );
+        $this->setList([
+            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00'),
+            $this->addNewsletter(2, '2026-11-02T00:00:00+01:00'),
+            $this->addNewsletter(3, '2026-11-03T00:00:00+01:00'),
+        ]);
+        $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
+
+        $result = $this->subject->run(self::createOptions(limit: 1));
+
+        self::assertSame(1, $result->created);
+        self::assertSame(1, $result->skipped);
+        self::assertTrue($result->limitReached);
+        self::assertSame(['key-1' => true, 'key-2' => true, 'key-3' => true], $listedKeys);
     }
 
     #[Test]
@@ -225,7 +352,7 @@ final class NewsletterImporterTest extends UnitTestCase
         ]);
         $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
 
-        $result = $this->subject->run(self::createOptions(false, 1));
+        $result = $this->subject->run(self::createOptions(partial: true, limit: 1));
 
         self::assertSame(1, $result->created);
         self::assertTrue($result->limitReached);
@@ -245,7 +372,7 @@ final class NewsletterImporterTest extends UnitTestCase
         $this->assetDownloader->method('importFile')->willThrowException(new DownloadException('Download failed with HTTP 404.'));
         $this->importCursor->expects(self::never())->method('set');
 
-        $result = $this->subject->run(self::createOptions(false, 2));
+        $result = $this->subject->run(self::createOptions(limit: 2));
 
         self::assertSame(0, $result->created);
         self::assertSame(2, $result->failed);
@@ -324,7 +451,7 @@ final class NewsletterImporterTest extends UnitTestCase
         $this->setList([], '2026-11-05T00:00:00+01:00');
         $this->importCursor->expects(self::never())->method('set');
 
-        $result = $this->subject->run(self::createOptions(false, 0, new \DateTimeImmutable('2026-11-05T00:00:00+01:00')));
+        $result = $this->subject->run(self::createOptions(partial: true, since: new \DateTimeImmutable('2026-11-05T00:00:00+01:00')));
 
         self::assertSame('2026-11-05T00:00:00+01:00', $result->createdAfter);
     }
@@ -337,7 +464,7 @@ final class NewsletterImporterTest extends UnitTestCase
         $this->setList([], '2026-11-05T00:00:00+01:00');
         $this->importCursor->expects(self::never())->method('set');
 
-        $this->subject->run(self::createOptions(false, 0, new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
+        $this->subject->run(self::createOptions(partial: true, since: new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
     }
 
     #[Test]

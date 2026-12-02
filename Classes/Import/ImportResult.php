@@ -21,6 +21,11 @@ final class ImportResult
      */
     public int $unavailable = 0;
 
+    /**
+     * Newsletters removed from TYPO3, because Campus Mails no longer lists them (full import only)
+     */
+    public int $removed = 0;
+
     public int $failed = 0;
 
     public bool $limitReached = false;

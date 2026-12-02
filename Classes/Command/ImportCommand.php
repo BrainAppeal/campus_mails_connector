@@ -47,8 +47,10 @@ class ImportCommand extends Command
         $this
             ->setHelp(
                 'Imports newsletters that were sent with Campus Mails and are available in the web view. '
-                . 'Each run requests only the newsletters created since the last run. Existing newsletters are '
-                . 'neither updated nor deleted, because Campus Mails does not report changes. '
+                . 'By default, each run checks all newsletters (within --since, --until and --mandator): new ones are imported, '
+                . 'newsletters no longer listed by Campus Mails (deleted or web view disabled) are deleted in TYPO3. '
+                . 'With --partial, only the newsletters created since the last run are requested and nothing is deleted. '
+                . 'Existing newsletters are never updated, because Campus Mails does not report changes. '
                 . 'Run it regularly with the scheduler task "Execute console commands".'
             )
             ->addArgument('base-url', InputArgument::REQUIRED, 'Base URL of the Campus Mails instance, e.g. https://mails.example.org')
@@ -59,9 +61,10 @@ class ImportCommand extends Command
             ->addOption('since', null, InputOption::VALUE_REQUIRED, 'Only newsletters created at or after this date (ISO 8601, e.g. 2026-01-01)')
             ->addOption('until', null, InputOption::VALUE_REQUIRED, 'Only newsletters created up to this date (ISO 8601); a date without time includes the whole day')
             ->addOption('mandator', null, InputOption::VALUE_REQUIRED, 'Only newsletters of these mandators of Campus Mails (comma-separated ids)')
-            ->addOption('full', null, InputOption::VALUE_NONE, 'Check all newsletters again instead of only the new ones; finds newsletters whose web view was enabled later')
+            ->addOption('partial', null, InputOption::VALUE_NONE, 'Only request the newsletters created since the last run; faster, but neither finds newsletters whose web view was enabled later nor deletes newsletters deleted in Campus Mails')
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Maximum number of new newsletters to process in this run (imported or failed), 0 = no limit', '0')
-            ->addOption('download-delay', null, InputOption::VALUE_REQUIRED, 'Pause between two file downloads in seconds; avoids the rate limit of Campus Mails', (string)ImportOptions::DEFAULT_DOWNLOAD_DELAY);
+            ->addOption('download-delay', null, InputOption::VALUE_REQUIRED, 'Pause between two file downloads in seconds; avoids the rate limit of Campus Mails', (string)ImportOptions::DEFAULT_DOWNLOAD_DELAY)
+            ->addOption('hide-new', null, InputOption::VALUE_NONE, 'Create newly imported newsletters as hidden, e.g. to keep test newsletters off the website; existing newsletters are not changed');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -161,11 +164,12 @@ class ImportCommand extends Command
             (string)$input->getOption('folder'),
             (int)$input->getOption('language'),
             $since,
-            (bool)$input->getOption('full'),
+            (bool)$input->getOption('partial'),
             (int)$input->getOption('limit'),
             $until,
             $mandators,
             (float)$downloadDelay,
+            (bool)$input->getOption('hide-new'),
         );
     }
 
@@ -193,6 +197,7 @@ class ImportCommand extends Command
             ['Created' => (string)$result->created],
             ['Skipped (already imported)' => (string)$result->skipped],
             ['No longer available' => (string)$result->unavailable],
+            ['Deleted (no longer listed by Campus Mails)' => (string)$result->removed],
             ['Failed' => (string)$result->failed],
             ['Stored import state' => $result->cursor ?? '-'],
         );

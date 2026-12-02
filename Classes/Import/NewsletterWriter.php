@@ -6,7 +6,9 @@ namespace BrainAppeal\CampusMailsConnector\Import;
 
 use BrainAppeal\CampusMailsConnector\Domain\Repository\NewsletterRepository;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ImportException;
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -23,7 +25,9 @@ class NewsletterWriter
 
     /**
      * Returns the keys of all newsletters of the import source, including deleted ones,
-     * so that newsletters deleted in TYPO3 are not imported again
+     * so that newsletters deleted in TYPO3 are not imported again.
+     * Newsletters removed by the import, because they were deleted in Campus Mails, are not included:
+     * they are imported again if they reappear in Campus Mails.
      *
      * @return array<string, true>
      */
@@ -35,11 +39,91 @@ class NewsletterWriter
             ->select('cm_import_key')
             ->from(NewsletterRepository::TABLE)
             ->where(
-                $queryBuilder->expr()->eq('cm_import_source', $queryBuilder->createNamedParameter($importSource))
+                $queryBuilder->expr()->eq('cm_import_source', $queryBuilder->createNamedParameter($importSource)),
+                $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->eq('deleted', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT)),
+                    $queryBuilder->expr()->eq('cm_removed_at', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT))
+                )
             )
             ->executeQuery()
             ->fetchFirstColumn();
         return array_fill_keys(array_map('strval', $keys), true);
+    }
+
+    /**
+     * Returns the newsletters (including hidden ones) in the scope of the import run whose key is not listed by Campus Mails
+     *
+     * @param array<string, true> $listedKeys keys of all newsletters listed by Campus Mails in the scope of the run
+     * @return array<int, string> keys by uid
+     */
+    public function findObsoleteNewsletters(ImportOptions $options, array $listedKeys): array
+    {
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(NewsletterRepository::TABLE);
+        $queryBuilder->getRestrictions()->removeAll()->add(GeneralUtility::makeInstance(DeletedRestriction::class));
+        $queryBuilder
+            ->select('uid', 'cm_import_key')
+            ->from(NewsletterRepository::TABLE)
+            ->where(
+                $queryBuilder->expr()->eq('cm_import_source', $queryBuilder->createNamedParameter($options->importSource))
+            );
+        if ($options->mandators !== []) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->in('cm_mandator_id', $queryBuilder->createNamedParameter($options->mandators, Connection::PARAM_INT_ARRAY))
+            );
+        }
+        if ($options->since !== null) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->gte('source_created_at', $queryBuilder->createNamedParameter($options->since->getTimestamp(), Connection::PARAM_INT))
+            );
+        }
+        if ($options->before !== null) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->lt('source_created_at', $queryBuilder->createNamedParameter($options->before->getTimestamp(), Connection::PARAM_INT))
+            );
+        }
+        $obsolete = [];
+        foreach ($queryBuilder->executeQuery()->iterateAssociative() as $row) {
+            $key = (string)$row['cm_import_key'];
+            if (!isset($listedKeys[$key])) {
+                $obsolete[(int)$row['uid']] = $key;
+            }
+        }
+        return $obsolete;
+    }
+
+    /**
+     * Deletes the newsletters by the DataHandler (restorable in the recycler) and marks them as removed by the import;
+     * requires a backend user
+     *
+     * @param list<int> $uids
+     * @throws ImportException
+     */
+    public function remove(array $uids): void
+    {
+        if ($uids === []) {
+            return;
+        }
+        $commands = [];
+        foreach ($uids as $uid) {
+            $commands[NewsletterRepository::TABLE][$uid]['delete'] = 1;
+        }
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $dataHandler->start([], $commands);
+        $dataHandler->process_cmdmap();
+        // Mark only the records actually deleted, even if the DataHandler reported errors for others
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(NewsletterRepository::TABLE);
+        $queryBuilder->getRestrictions()->removeAll();
+        $queryBuilder
+            ->update(NewsletterRepository::TABLE)
+            ->set('cm_removed_at', time(), true, Connection::PARAM_INT)
+            ->where(
+                $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($uids, Connection::PARAM_INT_ARRAY)),
+                $queryBuilder->expr()->eq('deleted', $queryBuilder->createNamedParameter(1, Connection::PARAM_INT))
+            )
+            ->executeStatement();
+        if ($dataHandler->errorLog !== []) {
+            throw new ImportException('The DataHandler reported errors: ' . implode(' ', $dataHandler->errorLog), 1764681601);
+        }
     }
 
     /**
@@ -57,6 +141,8 @@ class NewsletterWriter
         $record = array_merge($fields, [
             'pid' => $options->pid,
             'sys_language_uid' => $options->languageUid,
+            // Campus Mails has no hidden flag
+            'hidden' => $options->hideNew ? 1 : 0,
             // An empty slug is generated from the subject
             'slug' => '',
         ]);

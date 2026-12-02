@@ -17,6 +17,7 @@ CREATE TABLE tx_campusmailsconnector_domain_model_newsletter (
 	cm_import_id int(11) unsigned DEFAULT '0' NOT NULL,
 	cm_import_key varchar(64) DEFAULT '' NOT NULL,
 	cm_imported_at int(11) unsigned DEFAULT '0' NOT NULL,
+	cm_removed_at int(11) unsigned DEFAULT '0' NOT NULL,
 	data_hash varchar(40) DEFAULT '' NOT NULL,
 
 	KEY cm_import (cm_import_source,cm_import_key),

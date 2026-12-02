@@ -30,7 +30,7 @@ $tca = [
             'disabled' => 'hidden',
         ],
         // Copies of imported newsletters are no longer linked to Campus Mails
-        'setToDefaultOnCopy' => 'cm_import_source,cm_import_id,cm_import_key,cm_imported_at,data_hash',
+        'setToDefaultOnCopy' => 'cm_import_source,cm_import_id,cm_import_key,cm_imported_at,cm_removed_at,data_hash',
         'typeicon_classes' => [
             'default' => 'campus-mails-newsletter',
         ],

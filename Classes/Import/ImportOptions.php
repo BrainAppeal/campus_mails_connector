@@ -36,7 +36,9 @@ final class ImportOptions
     /**
      * @param \DateTimeImmutable|null $since only newsletters created at or after this date
      * @param \DateTimeImmutable|null $before only newsletters created before this date
+     * @param bool $partial only request the newsletters created since the last run; newsletters deleted in Campus Mails are not removed
      * @param list<int> $mandators only newsletters of these mandators of Campus Mails; empty: all
+     * @param bool $hideNew create new newsletters as hidden
      */
     public function __construct(
         string $baseUrl,
@@ -45,11 +47,12 @@ final class ImportOptions
         public readonly string $folderIdentifier = self::DEFAULT_FOLDER,
         public readonly int $languageUid = 0,
         public readonly ?\DateTimeImmutable $since = null,
-        public readonly bool $full = false,
+        public readonly bool $partial = false,
         public readonly int $limit = 0,
         public readonly ?\DateTimeImmutable $before = null,
         array $mandators = [],
         public readonly float $downloadDelay = self::DEFAULT_DOWNLOAD_DELAY,
+        public readonly bool $hideNew = false,
     ) {
         $baseUrl = trim($baseUrl);
         if (!preg_match('#^https?://#i', $baseUrl)) {

@@ -54,9 +54,10 @@ vendor/bin/typo3 campusmails:import https://mails.example.org 123
 | `--since` | nur Newsletter, die an oder nach diesem Datum angelegt wurden (ISO 8601, z. B. `2026-01-01`); gilt für jeden Lauf |
 | `--until` | nur Newsletter, die bis zu diesem Datum angelegt wurden; ein Datum ohne Uhrzeit schließt den ganzen Tag ein |
 | `--mandator` | nur Newsletter dieser Mandanten von Campus Mails (IDs, durch Komma getrennt), z. B. für ein Archiv je Mandant |
-| `--full` | alle Newsletter erneut prüfen statt nur der neuen (siehe unten) |
+| `--partial` | nur die seit dem letzten Lauf angelegten Newsletter abfragen; schneller, löscht aber nichts (siehe unten) |
 | `--limit` | höchstens so viele neue Newsletter je Lauf verarbeiten, `0` = alle |
 | `--download-delay` | Pause zwischen zwei Datei-Downloads in Sekunden, Standard `1`; `0`, wenn der TYPO3-Server von der Ratenbegrenzung ausgenommen ist |
+| `--hide-new` | neu importierte Newsletter versteckt anlegen (`hidden=1`), z. B. um Test-Newsletter nicht auf der Webseite zu zeigen; vorhandene Newsletter bleiben unverändert. Campus Mails liefert kein Versteckt-Kennzeichen. |
 
 Beispiel: alle Newsletter, die 2026 angelegt wurden: `--since=2026-01-01 --until=2026-12-31`.
 
@@ -68,15 +69,21 @@ Der Zielordner muss in einem öffentlichen Speicher liegen (z. B. `fileadmin`).
 Im Scheduler einen Task „Konsolenbefehle ausführen“ (*Execute console commands*) mit dem Befehl `campusmails:import` anlegen, z. B. stündlich.
 Für jede Campus-Mails-Instanz (bzw. jeden Mandanten bei `--mandator`) wird ein eigener Task angelegt.
 
-Empfehlung: zusätzlich einmal pro Woche einen Task mit `--full`, siehe [Ablauf](#ablauf).
+Bei sehr vielen Newslettern kann der häufige Task mit `--partial` laufen und ein zweiter Task ohne `--partial` z. B. einmal täglich, siehe [Ablauf](#ablauf).
 
 ## Ablauf
-* Jeder Lauf fragt nur die Newsletter ab, die seit dem letzten Stand in Campus Mails angelegt wurden (`createdAt`).
+* Standardmäßig fragt jeder Lauf alle Newsletter ab (eingeschränkt durch `--since`, `--until` und `--mandator`):
+  * Neue Newsletter werden importiert. Das gilt auch für ältere Newsletter, deren Webansicht erst nachträglich erlaubt wurde.
+  * Newsletter, die Campus Mails nicht mehr auflistet (gelöscht oder Webansicht abgeschaltet), werden in TYPO3 gelöscht (`deleted=1`, über den Papierkorb wiederherstellbar).
+    Betroffen sind nur Newsletter derselben Instanz innerhalb von `--since`, `--until` und `--mandator`.
+    Zur Sicherheit wird nichts gelöscht, wenn die Liste nicht vollständig geladen werden konnte, ungültige Einträge enthält oder leer ist (z. B. bei falschem Mandanten); dann erscheint eine Warnung.
+  * Taucht ein so gelöschter Newsletter in Campus Mails wieder auf, wird er erneut importiert.
+* Mit `--partial` fragt der Lauf nur die Newsletter ab, die seit dem letzten Stand in Campus Mails angelegt wurden (`createdAt`), und löscht nichts.
   Der Stand wird je Campus-Mails-Instanz in der TYPO3-Registry gespeichert, bei `--mandator` je Kombination aus Instanz und Mandanten.
   Liegt `--since` nach dem gespeicherten Stand, beginnt der Lauf bei `--since`.
-* Bereits importierte Newsletter werden über ihren Schlüssel übersprungen. Das gilt auch für Newsletter, die in TYPO3 gelöscht wurden; sie werden nicht erneut importiert.
-* Campus Mails meldet keine Änderungen und Löschungen. Importierte Newsletter werden deshalb weder aktualisiert noch gelöscht.
-* Wird die Webansicht eines älteren Newsletters erst nachträglich erlaubt, findet ihn nur ein Lauf mit `--full`.
+* Bereits importierte Newsletter werden über ihren Schlüssel übersprungen. Das gilt auch für Newsletter, die in TYPO3 von Hand gelöscht wurden; sie werden nicht erneut importiert.
+* Campus Mails meldet keine Änderungen. Importierte Newsletter werden deshalb nicht aktualisiert; das Kennzeichen „versteckt“ bleibt ebenfalls erhalten.
+* Mit `--limit` liest ein vollständiger Lauf die Liste trotzdem bis zum Ende, damit der Löschabgleich vollständig ist.
 * Bilder und Anhänge sind in Campus Mails nur bis zu ihrem Ablaufdatum abrufbar. Abgelaufene Dateien liefert die API nicht mehr in `images` und `attachments`, im HTML können sie aber noch verlinkt sein.
   * Schlägt ein Download vorübergehend fehl (z. B. Serverfehler, Zeitüberschreitung), wird der Newsletter nicht angelegt und beim nächsten Lauf erneut versucht.
   * Ist eine Datei endgültig nicht verfügbar (HTTP 410: abgelaufen, HTTP 404: unbekannt) oder lehnt der Dateispeicher sie ab, wird der Newsletter ohne diese Datei angelegt und eine Warnung ausgegeben. Der Link im HTML zeigt dann weiter auf Campus Mails. So blockiert eine einzelne Datei nicht alle folgenden Läufe.
