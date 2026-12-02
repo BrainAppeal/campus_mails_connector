@@ -18,6 +18,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Authentication\CommandLineUserAuthentication;
 use TYPO3\CMS\Core\Core\Bootstrap;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Locking\Exception\LockAcquireWouldBlockException;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
@@ -76,9 +77,7 @@ class ImportCommand extends Command
             $io->error(sprintf('The page with uid %d does not exist.', $options->pid));
             return Command::INVALID;
         }
-        // The DataHandler and FAL require a backend user
-        Bootstrap::initializeBackendUser(CommandLineUserAuthentication::class);
-        Bootstrap::initializeBackendAuthentication();
+        $this->bootstrap();
 
         $locker = $this->lockFactory->createLocker(
             'campus_mails_import_' . sha1($options->getStateKey()),
@@ -104,6 +103,18 @@ class ImportCommand extends Command
         }
         $this->writeResult($io, $result);
         return $result->failed > 0 ? Command::FAILURE : Command::SUCCESS;
+    }
+
+    /**
+     * Initialize backend user and authentication for CLI environment
+     */
+    protected function bootstrap(): void
+    {
+        // The DataHandler and FAL require a backend user
+        if (Environment::isCli()) {
+            Bootstrap::initializeBackendUser(CommandLineUserAuthentication::class);
+            Bootstrap::initializeBackendAuthentication();
+        }
     }
 
     /**
