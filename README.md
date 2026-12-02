@@ -68,6 +68,7 @@ Der Zielordner muss in einem öffentlichen Speicher liegen (z. B. `fileadmin`).
 ### 5. Regelmäßig ausführen
 Im Scheduler einen Task „Konsolenbefehle ausführen“ (*Execute console commands*) mit dem Befehl `campusmails:import` anlegen, z. B. stündlich.
 Für jede Campus-Mails-Instanz (bzw. jeden Mandanten bei `--mandator`) wird ein eigener Task angelegt.
+Schlägt der Task fehl (z. B. unbekannte `pid`, abgelehnter API-Key, fehlgeschlagene Newsletter), zeigt der Scheduler die Fehlermeldung des Imports an; Details stehen im Protokoll.
 
 Bei sehr vielen Newslettern kann der häufige Task mit `--partial` laufen und ein zweiter Task ohne `--partial` z. B. einmal täglich, siehe [Ablauf](#ablauf).
 

@@ -13,6 +13,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
@@ -34,6 +35,11 @@ class ImportCommand extends Command
      * Environment variable with the API key; keeps the key out of the scheduler task and the database
      */
     public const API_KEY_ENVIRONMENT_VARIABLE = 'CAMPUS_MAILS_API_KEY';
+
+    /**
+     * Number of import errors in the message of the scheduler task
+     */
+    private const MAXIMUM_ERRORS_IN_EXCEPTION = 3;
 
     public function __construct(
         private readonly NewsletterImporter $newsletterImporter,
@@ -73,12 +79,10 @@ class ImportCommand extends Command
         try {
             $options = $this->createImportOptions($input);
         } catch (\InvalidArgumentException $e) {
-            $io->error($e->getMessage());
-            return Command::INVALID;
+            return $this->fail($io, $output, $e->getMessage(), Command::INVALID, $e);
         }
         if (BackendUtility::getRecord('pages', $options->pid, 'uid') === null) {
-            $io->error(sprintf('The page with uid %d does not exist.', $options->pid));
-            return Command::INVALID;
+            return $this->fail($io, $output, sprintf('The page with uid %d does not exist.', $options->pid), Command::INVALID);
         }
         $this->bootstrap();
 
@@ -99,13 +103,40 @@ class ImportCommand extends Command
             $io->title(sprintf('Import newsletters from %s', $options->getStateKey()));
             $result = $this->newsletterImporter->run($options);
         } catch (ApiException $e) {
-            $io->error($e->getMessage());
-            return Command::FAILURE;
+            return $this->fail($io, $output, $e->getMessage(), Command::FAILURE, $e);
         } finally {
             $locker->release();
         }
         $this->writeResult($io, $result);
+        if ($result->failed > 0 && $output instanceof NullOutput) {
+            $errors = array_slice($result->errors, 0, self::MAXIMUM_ERRORS_IN_EXCEPTION);
+            if (count($result->errors) > count($errors)) {
+                $errors[] = sprintf('… and %d more errors.', count($result->errors) - count($errors));
+            }
+            throw new \RuntimeException(sprintf(
+                'The import from %s failed for %d newsletters (details in var/log/typo3_campus_mails_connector_*.log): %s',
+                $options->getStateKey(),
+                $result->failed,
+                implode(' ', $errors)
+            ), 1764686402);
+        }
         return $result->failed > 0 ? Command::FAILURE : Command::SUCCESS;
+    }
+
+    /**
+     * Outputs the error and returns the exit code. Without output (the scheduler task "Execute console commands"
+     * uses a NullOutput and only reports a generic failure), an exception with the message is thrown instead,
+     * so that the scheduler displays and stores the actual error.
+     *
+     * @throws \RuntimeException
+     */
+    private function fail(SymfonyStyle $io, OutputInterface $output, string $message, int $exitCode, ?\Throwable $previous = null): int
+    {
+        if ($output instanceof NullOutput) {
+            throw new \RuntimeException($message, 1764686401, $previous);
+        }
+        $io->error($message);
+        return $exitCode;
     }
 
     /**
