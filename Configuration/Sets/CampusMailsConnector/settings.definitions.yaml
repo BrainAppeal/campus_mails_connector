@@ -7,6 +7,9 @@ categories:
   campusMailsConnector.newsletter:
     label: 'Newsletter archive'
     parent: campusMailsConnector
+  campusMailsConnector.styles:
+    label: 'CSS classes (default: Bootstrap 5)'
+    parent: campusMailsConnector
 
 settings:
   plugin.tx_campusmailsconnector.view.templateRootPath:
@@ -62,3 +65,108 @@ settings:
     description: 'Replaces the policy of the website for the newsletter HTML in the iframe. "sandbox" without "allow-scripts" prevents scripts.'
     type: string
     default: "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+  plugin.tx_campusmailsconnector.settings.styles.framework.listClasses:
+    label: 'List: newsletter list (ul)'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'list-group list-group-flush'
+  plugin.tx_campusmailsconnector.settings.styles.framework.listItemClasses:
+    label: 'List: newsletter (li)'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'list-group-item'
+  plugin.tx_campusmailsconnector.settings.styles.framework.listDateClasses:
+    label: 'List: dispatch date'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'd-block small text-body-secondary'
+  plugin.tx_campusmailsconnector.settings.styles.framework.listLinkClasses:
+    label: 'List: link to the detail view'
+    category: campusMailsConnector.styles
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.settings.styles.framework.listEmptyClasses:
+    label: 'List: message if there are no newsletters'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'alert alert-info'
+  plugin.tx_campusmailsconnector.settings.styles.framework.paginationNavClasses:
+    label: 'Pagination: wrapping nav'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'mt-4'
+  plugin.tx_campusmailsconnector.settings.styles.framework.paginationClasses:
+    label: 'Pagination: list (ul)'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'pagination'
+  plugin.tx_campusmailsconnector.settings.styles.framework.paginationItemClasses:
+    label: 'Pagination: entry (li)'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'page-item'
+  plugin.tx_campusmailsconnector.settings.styles.framework.paginationItemActiveClasses:
+    label: 'Pagination: additional classes of the current page'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'active'
+  plugin.tx_campusmailsconnector.settings.styles.framework.paginationItemDisabledClasses:
+    label: 'Pagination: additional classes of the gaps (…)'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'disabled'
+  plugin.tx_campusmailsconnector.settings.styles.framework.paginationLinkClasses:
+    label: 'Pagination: link'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'page-link'
+  plugin.tx_campusmailsconnector.settings.styles.framework.detailClasses:
+    label: 'Detail view: newsletter (article)'
+    category: campusMailsConnector.styles
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.settings.styles.framework.detailHeaderClasses:
+    label: 'Detail view: header'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'mb-4'
+  plugin.tx_campusmailsconnector.settings.styles.framework.detailSubjectClasses:
+    label: 'Detail view: subject (h1)'
+    category: campusMailsConnector.styles
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.settings.styles.framework.detailDateClasses:
+    label: 'Detail view: dispatch date'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'text-body-secondary'
+  plugin.tx_campusmailsconnector.settings.styles.framework.detailFrameClasses:
+    label: 'Detail view: iframe of the newsletter'
+    category: campusMailsConnector.styles
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.settings.styles.framework.attachmentsClasses:
+    label: 'Detail view: attachments section'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'mt-4'
+  plugin.tx_campusmailsconnector.settings.styles.framework.attachmentListClasses:
+    label: 'Detail view: attachment list (ul)'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'list-unstyled'
+  plugin.tx_campusmailsconnector.settings.styles.framework.attachmentLinkClasses:
+    label: 'Detail view: download link of an attachment'
+    category: campusMailsConnector.styles
+    type: string
+    default: ''
+  plugin.tx_campusmailsconnector.settings.styles.framework.backClasses:
+    label: 'Detail view: paragraph with the link back to the list'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'mt-4'
+  plugin.tx_campusmailsconnector.settings.styles.framework.backLinkClasses:
+    label: 'Detail view: link back to the list'
+    category: campusMailsConnector.styles
+    type: string
+    default: 'btn btn-outline-secondary'

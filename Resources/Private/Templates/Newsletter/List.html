@@ -4,20 +4,20 @@
 <f:section name="content">
     <f:if condition="{paginator.paginatedItems}">
         <f:then>
-            <ul class="campus-mails-newsletter-list">
+            <ul class="campus-mails-newsletter-list {settings.styles.framework.listClasses}">
                 <f:for each="{paginator.paginatedItems}" as="newsletter">
-                    <li class="campus-mails-newsletter-list__item">
+                    <li class="campus-mails-newsletter-list__item {settings.styles.framework.listItemClasses}">
                         <f:if condition="{newsletter.dispatchedAt}">
-                            <time class="campus-mails-newsletter-list__date" datetime="{f:format.date(date: newsletter.dispatchedAt, format: 'c')}">{f:format.date(date: newsletter.dispatchedAt, format: settings.dateFormat)}</time>
+                            <time class="campus-mails-newsletter-list__date {settings.styles.framework.listDateClasses}" datetime="{f:format.date(date: newsletter.dispatchedAt, format: 'c')}">{f:format.date(date: newsletter.dispatchedAt, format: settings.dateFormat)}</time>
                         </f:if>
-                        <f:link.action class="campus-mails-newsletter-list__link" action="show" controller="Newsletter" pluginName="NewsletterShow" pageUid="{settings.detailPid}" arguments="{newsletter: newsletter.uid}">{newsletter.subject}</f:link.action>
+                        <f:link.action class="campus-mails-newsletter-list__link {settings.styles.framework.listLinkClasses}" action="show" controller="Newsletter" pluginName="NewsletterShow" pageUid="{settings.detailPid}" arguments="{newsletter: newsletter.uid}">{newsletter.subject}</f:link.action>
                     </li>
                 </f:for>
             </ul>
-            <f:render partial="Newsletter/Pagination" arguments="{pagination: pagination, paginator: paginator}" />
+            <f:render partial="Newsletter/Pagination" arguments="{pagination: pagination, paginator: paginator, settings: settings}" />
         </f:then>
         <f:else>
-            <p class="campus-mails-newsletter-list__empty"><f:translate key="list.empty" extensionName="CampusMailsConnector" /></p>
+            <p class="campus-mails-newsletter-list__empty {settings.styles.framework.listEmptyClasses}"><f:translate key="list.empty" extensionName="CampusMailsConnector" /></p>
         </f:else>
     </f:if>
 </f:section>

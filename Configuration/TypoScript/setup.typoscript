@@ -22,6 +22,30 @@ plugin.tx_campusmailsconnector {
         maximumNumberOfLinks = 5
         dateFormat = {$plugin.tx_campusmailsconnector.settings.dateFormat}
         htmlPageType = {$plugin.tx_campusmailsconnector.htmlPageType}
+        # CSS classes of the HTML elements, see constants
+        styles.framework {
+            listClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.listClasses}
+            listItemClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.listItemClasses}
+            listDateClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.listDateClasses}
+            listLinkClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.listLinkClasses}
+            listEmptyClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.listEmptyClasses}
+            paginationNavClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.paginationNavClasses}
+            paginationClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.paginationClasses}
+            paginationItemClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.paginationItemClasses}
+            paginationItemActiveClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.paginationItemActiveClasses}
+            paginationItemDisabledClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.paginationItemDisabledClasses}
+            paginationLinkClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.paginationLinkClasses}
+            detailClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.detailClasses}
+            detailHeaderClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.detailHeaderClasses}
+            detailSubjectClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.detailSubjectClasses}
+            detailDateClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.detailDateClasses}
+            detailFrameClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.detailFrameClasses}
+            attachmentsClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.attachmentsClasses}
+            attachmentListClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.attachmentListClasses}
+            attachmentLinkClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.attachmentLinkClasses}
+            backClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.backClasses}
+            backLinkClasses = {$plugin.tx_campusmailsconnector.settings.styles.framework.backLinkClasses}
+        }
     }
     # Empty values of the plugin do not override the defaults above
     ignoreFlexFormSettingsIfEmpty = detailPid,itemsPerPage,listPid

@@ -126,6 +126,41 @@ Die Detailansicht lädt ihn in ein `iframe` über einen eigenen Seitentyp (`type
 Die Templates liegen in `Resources/Private/Templates/Newsletter/` und können über die Konstanten `plugin.tx_campusmailsconnector.view.templateRootPath` (sowie `partialRootPath`, `layoutRootPath`) überschrieben werden.
 Weitere Konstanten: `persistence.storagePid`, `settings.detailPid`, `settings.itemsPerPage`, `settings.dateFormat`. Werte aus dem Plugin haben Vorrang, leere Werte im Plugin überschreiben die Konstanten nicht.
 
+### CSS-Klassen
+Wie bei EXT:powermail erhalten die HTML-Elemente zusätzlich zu den eigenen Klassen (`campus-mails-newsletter…`) Klassen aus TypoScript.
+Standard sind Klassen von Bootstrap 5. Sie werden über die Konstanten bzw. Site-Settings `plugin.tx_campusmailsconnector.settings.styles.framework.*` geändert (Kategorie „CSS classes“), z. B.:
+
+```typoscript
+plugin.tx_campusmailsconnector.settings.styles.framework {
+    listClasses = list-unstyled
+    backLinkClasses = button
+}
+```
+
+| Konstante | Element | Standard |
+|---|---|---|
+| `listClasses` | Liste der Newsletter (`ul`) | `list-group list-group-flush` |
+| `listItemClasses` | Newsletter in der Liste (`li`) | `list-group-item` |
+| `listDateClasses` | Versanddatum in der Liste | `d-block small text-body-secondary` |
+| `listLinkClasses` | Link zur Detailansicht | – |
+| `listEmptyClasses` | Hinweis „keine Newsletter“ | `alert alert-info` |
+| `paginationNavClasses` | `nav` der Seitennavigation | `mt-4` |
+| `paginationClasses` | Liste der Seitennavigation (`ul`) | `pagination` |
+| `paginationItemClasses` | Eintrag der Seitennavigation (`li`) | `page-item` |
+| `paginationItemActiveClasses` | zusätzlich: aktuelle Seite | `active` |
+| `paginationItemDisabledClasses` | zusätzlich: Auslassung (…) | `disabled` |
+| `paginationLinkClasses` | Link der Seitennavigation | `page-link` |
+| `detailClasses` | Newsletter in der Detailansicht (`article`) | – |
+| `detailHeaderClasses` | Kopfbereich der Detailansicht | `mb-4` |
+| `detailSubjectClasses` | Betreff (`h1`) | – |
+| `detailDateClasses` | Versanddatum der Detailansicht | `text-body-secondary` |
+| `detailFrameClasses` | `iframe` des Newsletters | – |
+| `attachmentsClasses` | Abschnitt der Anhänge | `mt-4` |
+| `attachmentListClasses` | Liste der Anhänge (`ul`) | `list-unstyled` |
+| `attachmentLinkClasses` | Download-Link eines Anhangs | – |
+| `backClasses` | Absatz mit dem Link zurück | `mt-4` |
+| `backLinkClasses` | Link zurück zur Liste | `btn btn-outline-secondary` |
+
 Das Markup ist schlicht und verwendet für die Seitennavigation die Klassen von Bootstrap (`pagination`, `page-item`, `page-link`).
 
 ### Sprechende URLs

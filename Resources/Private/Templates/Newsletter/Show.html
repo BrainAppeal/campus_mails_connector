@@ -4,11 +4,11 @@
 <f:section name="content">
     <f:asset.css identifier="campusMailsConnectorNewsletter" href="EXT:campus_mails_connector/Resources/Public/Css/Newsletter.css" />
     <f:asset.script identifier="campusMailsConnectorNewsletterFrame" src="EXT:campus_mails_connector/Resources/Public/JavaScript/NewsletterFrame.js" defer="1" />
-    <article class="campus-mails-newsletter">
-        <header class="campus-mails-newsletter__header">
-            <h1 class="campus-mails-newsletter__subject">{newsletter.subject}</h1>
+    <article class="campus-mails-newsletter {settings.styles.framework.detailClasses}">
+        <header class="campus-mails-newsletter__header {settings.styles.framework.detailHeaderClasses}">
+            <h1 class="campus-mails-newsletter__subject {settings.styles.framework.detailSubjectClasses}">{newsletter.subject}</h1>
             <f:if condition="{newsletter.dispatchedAt}">
-                <p class="campus-mails-newsletter__date">
+                <p class="campus-mails-newsletter__date {settings.styles.framework.detailDateClasses}">
                     <f:translate key="show.dispatchedAt" extensionName="CampusMailsConnector" />
                     <time datetime="{f:format.date(date: newsletter.dispatchedAt, format: 'c')}">{f:format.date(date: newsletter.dispatchedAt, format: settings.dateFormat)}</time>
                 </p>
@@ -20,19 +20,19 @@
             the page type sends its own Content-Security-Policy, "sandbox" without "allow-scripts" prevents scripts.
             "allow-same-origin" lets NewsletterFrame.js adjust the height of the iframe to the content.
         </f:comment>
-        <iframe class="campus-mails-newsletter__frame"
+        <iframe class="campus-mails-newsletter__frame {settings.styles.framework.detailFrameClasses}"
                 src="{f:uri.action(action: 'html', controller: 'Newsletter', pluginName: 'NewsletterHtml', pageType: settings.htmlPageType, arguments: {newsletter: newsletter.uid})}"
                 title="{newsletter.subject}"
                 sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
                 data-campus-mails-newsletter-frame=""></iframe>
 
         <f:if condition="{newsletter.attachments}">
-            <section class="campus-mails-newsletter__attachments">
+            <section class="campus-mails-newsletter__attachments {settings.styles.framework.attachmentsClasses}">
                 <h2><f:translate key="show.attachments" extensionName="CampusMailsConnector" /></h2>
-                <ul>
+                <ul class="campus-mails-newsletter__attachment-list {settings.styles.framework.attachmentListClasses}">
                     <f:for each="{newsletter.attachments}" as="attachment">
-                        <li>
-                            <a href="{attachment.originalResource.publicUrl}" download="">{attachment.originalResource.name}</a>
+                        <li class="campus-mails-newsletter__attachment">
+                            <a class="campus-mails-newsletter__attachment-link {settings.styles.framework.attachmentLinkClasses}" href="{attachment.originalResource.publicUrl}" download="">{attachment.originalResource.name}</a>
                             ({f:format.bytes(value: attachment.originalResource.size)})
                         </li>
                     </f:for>
@@ -41,8 +41,8 @@
         </f:if>
 
         <f:if condition="{settings.listPid}">
-            <p class="campus-mails-newsletter__back">
-                <f:link.page pageUid="{settings.listPid}"><f:translate key="show.back" extensionName="CampusMailsConnector" /></f:link.page>
+            <p class="campus-mails-newsletter__back {settings.styles.framework.backClasses}">
+                <f:link.page class="campus-mails-newsletter__back-link {settings.styles.framework.backLinkClasses}" pageUid="{settings.listPid}"><f:translate key="show.back" extensionName="CampusMailsConnector" /></f:link.page>
             </p>
         </f:if>
     </article>

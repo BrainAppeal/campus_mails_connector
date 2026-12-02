@@ -1,3 +1,5 @@
+# customsubcategory=styles=CSS classes (default: Bootstrap 5)
+
 plugin.tx_campusmailsconnector {
     view {
         # cat=plugin.tx_campusmailsconnector/file; type=string; label=Path to template root (FE)
@@ -18,6 +20,52 @@ plugin.tx_campusmailsconnector {
         itemsPerPage = 10
         # cat=plugin.tx_campusmailsconnector//d; type=string; label=Date format (PHP date())
         dateFormat = d.m.Y
+
+        # CSS classes of the HTML elements, default: Bootstrap 5 (like EXT:powermail)
+        styles.framework {
+            # cat=plugin.tx_campusmailsconnector/styles/00; type=string; label=List: newsletter list (ul)
+            listClasses = list-group list-group-flush
+            # cat=plugin.tx_campusmailsconnector/styles/01; type=string; label=List: newsletter (li)
+            listItemClasses = list-group-item
+            # cat=plugin.tx_campusmailsconnector/styles/02; type=string; label=List: dispatch date
+            listDateClasses = d-block small text-body-secondary
+            # cat=plugin.tx_campusmailsconnector/styles/03; type=string; label=List: link to the detail view
+            listLinkClasses =
+            # cat=plugin.tx_campusmailsconnector/styles/04; type=string; label=List: message if there are no newsletters
+            listEmptyClasses = alert alert-info
+            # cat=plugin.tx_campusmailsconnector/styles/05; type=string; label=Pagination: wrapping nav
+            paginationNavClasses = mt-4
+            # cat=plugin.tx_campusmailsconnector/styles/06; type=string; label=Pagination: list (ul)
+            paginationClasses = pagination
+            # cat=plugin.tx_campusmailsconnector/styles/07; type=string; label=Pagination: entry (li)
+            paginationItemClasses = page-item
+            # cat=plugin.tx_campusmailsconnector/styles/08; type=string; label=Pagination: additional classes of the current page
+            paginationItemActiveClasses = active
+            # cat=plugin.tx_campusmailsconnector/styles/09; type=string; label=Pagination: additional classes of the gaps (…)
+            paginationItemDisabledClasses = disabled
+            # cat=plugin.tx_campusmailsconnector/styles/10; type=string; label=Pagination: link
+            paginationLinkClasses = page-link
+            # cat=plugin.tx_campusmailsconnector/styles/11; type=string; label=Detail view: newsletter (article)
+            detailClasses =
+            # cat=plugin.tx_campusmailsconnector/styles/12; type=string; label=Detail view: header
+            detailHeaderClasses = mb-4
+            # cat=plugin.tx_campusmailsconnector/styles/13; type=string; label=Detail view: subject (h1)
+            detailSubjectClasses =
+            # cat=plugin.tx_campusmailsconnector/styles/14; type=string; label=Detail view: dispatch date
+            detailDateClasses = text-body-secondary
+            # cat=plugin.tx_campusmailsconnector/styles/15; type=string; label=Detail view: iframe of the newsletter
+            detailFrameClasses =
+            # cat=plugin.tx_campusmailsconnector/styles/16; type=string; label=Detail view: attachments section
+            attachmentsClasses = mt-4
+            # cat=plugin.tx_campusmailsconnector/styles/17; type=string; label=Detail view: attachment list (ul)
+            attachmentListClasses = list-unstyled
+            # cat=plugin.tx_campusmailsconnector/styles/18; type=string; label=Detail view: download link of an attachment
+            attachmentLinkClasses =
+            # cat=plugin.tx_campusmailsconnector/styles/19; type=string; label=Detail view: paragraph with the link back to the list
+            backClasses = mt-4
+            # cat=plugin.tx_campusmailsconnector/styles/20; type=string; label=Detail view: link back to the list
+            backLinkClasses = btn btn-outline-secondary
+        }
     }
     # cat=plugin.tx_campusmailsconnector//e; type=int+; label=Page type of the newsletter HTML in the iframe of the detail view
     htmlPageType = 1762870
