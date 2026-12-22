@@ -10,9 +10,20 @@
     } catch {
       // Not accessible: the height from the stylesheet remains
     }
-    if (documentElement && documentElement.scrollHeight > 0) {
-      frame.style.height = documentElement.scrollHeight + 'px';
+    if (!documentElement) {
+      return;
     }
+    // "scrollHeight" is never less than the height of the iframe. Without the reset, the iframe would never shrink
+    // and would grow endlessly with "body { height: 100% }" and margins. The parent keeps its height meanwhile,
+    // so that the scroll position of the page does not change.
+    const parent = frame.parentElement;
+    const previousHeight = frame.style.height;
+    const previousMinHeight = parent.style.minHeight;
+    parent.style.minHeight = parent.getBoundingClientRect().height + 'px';
+    frame.style.height = '0';
+    const height = documentElement.scrollHeight;
+    frame.style.height = height > 0 ? height + 'px' : previousHeight;
+    parent.style.minHeight = previousMinHeight;
   };
 
   const observe = (frame) => {
