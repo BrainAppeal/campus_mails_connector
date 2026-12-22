@@ -20,7 +20,7 @@ use TYPO3\CMS\Core\Http\RequestFactory;
  */
 class ApiConnector
 {
-    private const LIST_PATH = '/api/newsletters';
+    public const LIST_PATH = '/api/newsletters';
 
     private const ITEMS_PER_PAGE = 100;
 

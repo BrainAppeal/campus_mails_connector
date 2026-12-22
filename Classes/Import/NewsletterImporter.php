@@ -18,6 +18,9 @@ use TYPO3\CMS\Core\Resource\File;
  * By default, the complete list (within the start date, end date and mandators) is requested. Known newsletters are
  * skipped by their key, newsletters no longer listed are removed from TYPO3. Campus Mails does not report changes,
  * so existing newsletters are never updated.
+ * Campus Mails deletes all newsletters after its storage time. They must stay in the archive, but the API does not
+ * distinguish them from newsletters deleted on purpose. As the storage time depends only on "createdAt", newsletters
+ * older than the oldest listed one are regarded as expired and are kept.
  * A partial import requests the list only from the stored "createdAt" value onwards and does not remove newsletters.
  * The stored value only moves forward up to the first newsletter that failed, so that it is retried in the next run.
  */
@@ -55,8 +58,9 @@ class NewsletterImporter
 
         $newCursor = null;
         $listedKeys = [];
+        $oldestListed = null;
         try {
-            $isListValid = $this->importNewsletters($options, $result, $knownKeys, $listedKeys, $newCursor);
+            $isListValid = $this->importNewsletters($options, $result, $knownKeys, $listedKeys, $oldestListed, $newCursor);
         } finally {
             // Keep the progress, even if the list could not be fetched completely
             if ($newCursor !== null) {
@@ -65,7 +69,7 @@ class NewsletterImporter
         }
         $result->cursor = $newCursor ?? $storedCursor;
         if (!$options->partial) {
-            $this->removeObsoleteNewsletters($options, $result, $listedKeys, $isListValid);
+            $this->removeObsoleteNewsletters($options, $result, $listedKeys, $oldestListed, $isListValid);
         }
         $this->logger->info(sprintf(
             'Import from %s: %d created, %d skipped, %d unavailable, %d removed, %d failed.',
@@ -82,11 +86,12 @@ class NewsletterImporter
     /**
      * @param array<string, true> $knownKeys
      * @param array<string, true> $listedKeys receives the keys of all list entries
+     * @param int|null $oldestListed receives the timestamp of the oldest "createdAt" of all list entries
      * @param string|null $newCursor "createdAt" of the last newsletter before the first failed one
      * @return bool false, if the list contained invalid entries
      * @throws ApiException
      */
-    private function importNewsletters(ImportOptions $options, ImportResult $result, array $knownKeys, array &$listedKeys, ?string &$newCursor): bool
+    private function importNewsletters(ImportOptions $options, ImportResult $result, array $knownKeys, array &$listedKeys, ?int &$oldestListed, ?string &$newCursor): bool
     {
         $isListValid = true;
         $isCursorBlocked = false;
@@ -95,11 +100,17 @@ class NewsletterImporter
             $createdAt = (string)($item['createdAt'] ?? '');
             $iri = (string)($item['@id'] ?? '');
             if ($key === '' || $createdAt === '' || $iri === '') {
-                $result->addError(sprintf('Invalid list entry without key, createdAt or @id: %s', json_encode($item['id'] ?? null)));
+                $message = sprintf('Invalid list entry without key, createdAt or @id: %s', json_encode($item['id'] ?? null));
+                $result->addError($message);
+                $this->logger->error($message, ['importSource' => $options->importSource]);
                 $isListValid = false;
                 continue;
             }
             $listedKeys[$key] = true;
+            $createdTimestamp = $this->toTimestamp($createdAt);
+            if ($createdTimestamp > 0) {
+                $oldestListed = min($oldestListed ?? $createdTimestamp, $createdTimestamp);
+            }
             if (isset($knownKeys[$key])) {
                 $result->skipped++;
             } elseif ($result->limitReached) {
@@ -140,30 +151,36 @@ class NewsletterImporter
     }
 
     /**
-     * Removes the newsletters in the scope of the run that are no longer listed by Campus Mails
+     * Removes the newsletters in the scope of the run that are no longer listed by Campus Mails, except those older
+     * than the oldest listed newsletter (deleted by Campus Mails after its storage time)
      *
      * @param array<string, true> $listedKeys
      */
-    private function removeObsoleteNewsletters(ImportOptions $options, ImportResult $result, array $listedKeys, bool $isListValid): void
+    private function removeObsoleteNewsletters(ImportOptions $options, ImportResult $result, array $listedKeys, ?int $oldestListed, bool $isListValid): void
     {
-        $obsolete = $this->newsletterWriter->findObsoleteNewsletters($options, $listedKeys);
+        $obsolete = $this->newsletterWriter->findObsoleteNewsletters($options, $listedKeys, $oldestListed);
         if ($obsolete === []) {
             return;
         }
         if (!$isListValid) {
-            $result->addWarning(sprintf('The list contained invalid entries, so %d newsletters no longer listed by Campus Mails were not removed.', count($obsolete)));
+            $this->addWarning($options, $result, sprintf('The list contained invalid entries, so %d newsletters no longer listed by Campus Mails were not removed.', count($obsolete)));
             return;
         }
         // An empty list may be caused by a wrong API key or mandator as well; deleting everything would be fatal
         if ($listedKeys === []) {
-            $result->addWarning(sprintf('Campus Mails listed no newsletters, so %d existing newsletters were not removed for safety. Delete them manually if they were deleted in Campus Mails.', count($obsolete)));
+            $this->addWarning($options, $result, sprintf('Campus Mails listed no newsletters, so %d existing newsletters were not removed for safety. Delete them manually if they were deleted in Campus Mails.', count($obsolete)));
             return;
         }
         try {
+            $obsolete = array_filter($obsolete, fn(array $newsletter): bool => !$this->isAvailable($options, $newsletter['id'], $newsletter['key']));
+            if ($obsolete === []) {
+                return;
+            }
             $this->newsletterWriter->remove(array_keys($obsolete));
             $result->removed = count($obsolete);
-            $this->logger->notice(
-                sprintf('Removed %d newsletters no longer listed by Campus Mails: %s', count($obsolete), implode(', ', $obsolete)),
+            // Logged as warning, so that removed newsletters can be traced in production as well
+            $this->logger->warning(
+                sprintf('Removed %d newsletters no longer listed by Campus Mails: %s', count($obsolete), implode(', ', array_column($obsolete, 'key'))),
                 ['importSource' => $options->importSource]
             );
         } catch (\Throwable $e) {
@@ -175,13 +192,34 @@ class NewsletterImporter
     }
 
     /**
+     * The list is fetched page by page during the import. If a newsletter is deleted in Campus Mails meanwhile, the
+     * following ones move up and the first one of the next page is missing in the list, although it is still available.
+     *
+     * @throws ApiException
+     */
+    private function isAvailable(ImportOptions $options, int $id, string $key): bool
+    {
+        $newsletter = $this->apiConnector->fetchNewsletter($options, $options->baseUrl . ApiConnector::LIST_PATH . '/' . $id);
+        return $newsletter !== null && (string)($newsletter['key'] ?? '') === $key;
+    }
+
+    /**
+     * The scheduler task does not display warnings, so they are logged as well
+     */
+    private function addWarning(ImportOptions $options, ImportResult $result, string $message): void
+    {
+        $result->addWarning($message);
+        $this->logger->warning($message, ['importSource' => $options->importSource]);
+    }
+
+    /**
      * @return int|null uid of the new record; null, if the newsletter is no longer available
      */
     private function importNewsletter(ImportOptions $options, string $iri, string $key, ImportResult $result): ?int
     {
         $newsletter = $this->apiConnector->fetchNewsletter($options, $iri);
         if ($newsletter === null) {
-            $result->addWarning(sprintf('Newsletter %s is no longer available in Campus Mails (%s), skipped.', $key, $iri));
+            $this->addWarning($options, $result, sprintf('Newsletter %s is no longer available in Campus Mails (%s), skipped.', $key, $iri));
             return null;
         }
         if ((string)($newsletter['key'] ?? '') !== $key) {
@@ -204,9 +242,7 @@ class NewsletterImporter
                     $file = $this->assetDownloader->importFile($url, $asset['filename'] ?? null, $asset['hash'] ?? null, $baseFolder, $subfolderName, $options->downloadDelay);
                 } catch (PermanentDownloadException $e) {
                     // Retrying would block all following runs; the newsletter is imported without this file
-                    $message = sprintf('Newsletter %s: %s The file is missing in TYPO3%s.', $key, $e->getMessage(), isset($asset['expiresAt']) ? ' (expiry date in Campus Mails: ' . $asset['expiresAt'] . ')' : '');
-                    $result->addWarning($message);
-                    $this->logger->warning($message, ['importSource' => $options->importSource]);
+                    $this->addWarning($options, $result, sprintf('Newsletter %s: %s The file is missing in TYPO3%s.', $key, $e->getMessage(), isset($asset['expiresAt']) ? ' (expiry date in Campus Mails: ' . $asset['expiresAt'] . ')' : ''));
                     continue;
                 }
                 $filesByField[$fieldName][] = $file;
@@ -230,9 +266,7 @@ class NewsletterImporter
                 }
                 $filesByUrl[$url] = $file;
             } catch (DownloadException $e) {
-                $message = sprintf('Newsletter %s: %s The link still points to Campus Mails.', $key, $e->getMessage());
-                $result->addWarning($message);
-                $this->logger->warning($message, ['importSource' => $options->importSource]);
+                $this->addWarning($options, $result, sprintf('Newsletter %s: %s The link still points to Campus Mails.', $key, $e->getMessage()));
             }
         }
         $replacements = [];

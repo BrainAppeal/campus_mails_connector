@@ -112,7 +112,9 @@ Bei fehlgeschlagenen Importen zeigt der Planer die Fehlermeldung an. Details ste
 
 * Standardmäßig fragt jeder Lauf alle Newsletter ab (eingeschränkt durch `--since`, `--until` und `--mandator`):
   * Neue Newsletter werden importiert. Das gilt auch für ältere Newsletter, deren Webansicht erst nachträglich erlaubt wurde.
-  * Newsletter, die Campus Mails nicht mehr auflistet (gelöscht oder Webansicht abgeschaltet), werden in TYPO3 gelöscht (`deleted=1`, über den Papierkorb wiederherstellbar).
+  * Newsletter, die Campus Mails nicht mehr auflistet (gelöscht oder Webansicht abgeschaltet), werden in TYPO3 gelöscht (`deleted=1`, über den Papierkorb wiederherstellbar). Vorher fragt der Import jeden dieser Newsletter einzeln ab und behält ihn, wenn Campus Mails ihn noch liefert. Wiederhergestellte Newsletter löscht der Import nicht erneut.
+  * Campus Mails löscht Mailings nach einer Frist automatisch (Einstellung *Löschen von Mailings*, Standard 185 Tage ab Erstellung). Im TYPO3-Archiv bleiben sie erhalten: Der Löschabgleich berücksichtigt nur Newsletter, die mindestens so neu sind wie der älteste noch aufgelistete.
+    Die API unterscheidet nicht zwischen abgelaufenen und bewusst gelöschten Newslettern. Wird in Campus Mails gerade der älteste Newsletter gelöscht oder seine Webansicht abgeschaltet, bleibt er deshalb in TYPO3 stehen und muss dort gelöscht werden.
     Der Löschabgleich umfasst die Datensätze derselben Instanz innerhalb von `--since`, `--until` und `--mandator`, unabhängig vom Datensatzordner und von der Sprache.
     Bei einem Fehler beim Laden der Liste bricht der Import vor dem Löschabgleich ab. Gibt es Löschkandidaten, aber die Liste ist leer oder der Import hat Einträge ohne Schlüssel, Erstellungsdatum oder Detail-URL erkannt, überspringt er die Löschung und gibt eine Warnung aus. Das betrifft auch den Fall, dass die letzte Webansicht eines Archivs abgeschaltet wird.
   * Taucht ein so gelöschter Newsletter in Campus Mails wieder auf, wird er erneut importiert.
@@ -132,7 +134,7 @@ Bei fehlgeschlagenen Importen zeigt der Planer die Fehlermeldung an. Details ste
 * Der Import entfernt aus dem HTML den Abschnitt zwischen `<!-- SECTION_BEGIN:webViewLink -->` und `<!-- SECTION_END:webViewLink -->`, übrige Abschnittsmarkierungen und sonstige Links auf die Webansicht in Campus Mails. Er entfernt auch Skripte, Event-Handler-Attribute und `javascript:`-Links.
 * Gleichzeitige Läufe mit derselben Kombination aus Instanz und Mandantenfilter werden durch eine Sperre verhindert.
 
-Das Importprotokoll liegt bei einer Composer-Installation unter `var/log/typo3_campus_mails_connector_*.log`. Im Anwendungskontext *Development* enthält es Debug-Ausgaben, in anderen Kontexten Einträge ab der Stufe *Warning*.
+Das Importprotokoll liegt bei einer Composer-Installation unter `var/log/typo3_campus_mails_connector_*.log`. Im Anwendungskontext *Development* enthält es Debug-Ausgaben, in anderen Kontexten Einträge ab der Stufe *Warning*. Dazu gehören alle Warnungen des Imports und die Schlüssel der gelöschten Newsletter.
 
 ## Darstellung im Frontend
 

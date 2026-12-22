@@ -7,6 +7,7 @@ namespace BrainAppeal\CampusMailsConnector\Tests\Unit\Import;
 use BrainAppeal\CampusMailsConnector\Import\ApiConnector;
 use BrainAppeal\CampusMailsConnector\Import\AssetDownloader;
 use BrainAppeal\CampusMailsConnector\Import\Exception\ApiAuthenticationException;
+use BrainAppeal\CampusMailsConnector\Import\Exception\ApiException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use BrainAppeal\CampusMailsConnector\Import\ImportCursor;
@@ -17,7 +18,7 @@ use BrainAppeal\CampusMailsConnector\Import\NewsletterWriter;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
-use Psr\Log\NullLogger;
+use Psr\Log\AbstractLogger;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\Folder;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -35,7 +36,7 @@ final class NewsletterImporterTest extends UnitTestCase
     private NewsletterImporter $subject;
 
     /**
-     * @var array<string, array<string, mixed>> newsletter details by "@id"
+     * @var array<string, array<string, mixed>|ApiException> newsletter details or the error of the API by "@id"
      */
     private array $details = [];
 
@@ -49,12 +50,20 @@ final class NewsletterImporterTest extends UnitTestCase
      */
     private ?array $removedUids = null;
 
+    /**
+     * @var list<string> messages logged with the level "warning" or "error"
+     */
+    private array $loggedMessages = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->apiConnector = $this->createMock(ApiConnector::class);
         $this->apiConnector->method('fetchNewsletter')->willReturnCallback(
-            fn(ImportOptions $options, string $iri): ?array => $this->details[$iri] ?? null
+            function (ImportOptions $options, string $iri): ?array {
+                $detail = $this->details[$iri] ?? null;
+                return $detail instanceof ApiException ? throw $detail : $detail;
+            }
         );
         $this->assetDownloader = self::createStub(AssetDownloader::class);
         $this->assetDownloader->method('getFolder')->willReturn(self::createStub(Folder::class));
@@ -71,13 +80,25 @@ final class NewsletterImporterTest extends UnitTestCase
             }
         );
         $this->importCursor = $this->createMock(ImportCursor::class);
+        $logger = new class (function (string $message): void {
+            $this->loggedMessages[] = $message;
+        }) extends AbstractLogger {
+            public function __construct(private readonly \Closure $callback) {}
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                if (in_array($level, ['warning', 'error'], true)) {
+                    ($this->callback)((string)$message);
+                }
+            }
+        };
         $this->subject = new NewsletterImporter(
             $this->apiConnector,
             $this->assetDownloader,
             new NewsletterHtmlProcessor(),
             $this->newsletterWriter,
             $this->importCursor,
-            new NullLogger()
+            $logger
         );
     }
 
@@ -209,6 +230,7 @@ final class NewsletterImporterTest extends UnitTestCase
 
         self::assertSame(0, $result->created);
         self::assertSame(1, $result->unavailable);
+        self::assertSame($result->warnings, $this->loggedMessages);
     }
 
     #[Test]
@@ -243,10 +265,12 @@ final class NewsletterImporterTest extends UnitTestCase
         $this->importCursor->method('get')->willReturn(null);
         $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-9' => true]);
         $listedKeys = null;
+        $createdSince = null;
         $this->newsletterWriter->method('findObsoleteNewsletters')->willReturnCallback(
-            static function (ImportOptions $options, array $keys) use (&$listedKeys): array {
+            static function (ImportOptions $options, array $keys, ?int $oldestListed) use (&$listedKeys, &$createdSince): array {
                 $listedKeys = $keys;
-                return [7 => 'key-9'];
+                $createdSince = $oldestListed;
+                return [7 => ['id' => 9, 'key' => 'key-9']];
             }
         );
         $this->setList([
@@ -258,10 +282,49 @@ final class NewsletterImporterTest extends UnitTestCase
         $result = $this->subject->run(self::createOptions());
 
         self::assertSame(['key-1' => true, 'key-2' => true], $listedKeys);
+        // Older newsletters may have been deleted by Campus Mails after its storage time
+        self::assertSame(strtotime('2026-11-01T00:00:00+01:00'), $createdSince);
         self::assertSame([7], $this->removedUids);
         self::assertSame(1, $result->removed);
         self::assertSame(1, $result->created);
         self::assertSame(1, $result->skipped);
+        self::assertSame(['Removed 1 newsletters no longer listed by Campus Mails: key-9'], $this->loggedMessages);
+    }
+
+    #[Test]
+    public function newslettersMissingInTheListButStillAvailableAreNotRemoved(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-8' => true, 'key-9' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([
+            6 => ['id' => 8, 'key' => 'key-8'],
+            7 => ['id' => 9, 'key' => 'key-9'],
+        ]);
+        $this->setList([$this->addNewsletter(1, '2026-11-01T00:00:00+01:00')]);
+        $this->details['https://mails.example.org/api/newsletters/8'] = ['id' => 8, 'key' => 'key-8'];
+        $this->importCursor->expects(self::once())->method('set');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertSame([7], $this->removedUids);
+        self::assertSame(1, $result->removed);
+    }
+
+    #[Test]
+    public function nothingIsRemovedIfTheAvailabilityCannotBeChecked(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-9' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => ['id' => 9, 'key' => 'key-9']]);
+        $this->details['https://mails.example.org/api/newsletters/9'] = new ApiException('HTTP 500');
+        $this->setList([$this->addNewsletter(1, '2026-11-01T00:00:00+01:00')]);
+        $this->importCursor->expects(self::once())->method('set');
+
+        $result = $this->subject->run(self::createOptions());
+
+        self::assertNull($this->removedUids);
+        self::assertSame(1, $result->failed);
+        self::assertCount(1, $this->loggedMessages);
     }
 
     #[Test]
@@ -269,7 +332,7 @@ final class NewsletterImporterTest extends UnitTestCase
     {
         $this->importCursor->method('get')->willReturn(null);
         $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-9' => true]);
-        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => 'key-9']);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => ['id' => 9, 'key' => 'key-9']]);
         $this->setList([$this->addNewsletter(1, '2026-11-01T00:00:00+01:00')]);
         $this->importCursor->expects(self::once())->method('set')->with('mails.example.org', '2026-11-01T00:00:00+01:00');
 
@@ -284,7 +347,7 @@ final class NewsletterImporterTest extends UnitTestCase
     {
         $this->importCursor->method('get')->willReturn(null);
         $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-9' => true]);
-        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => 'key-9']);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => ['id' => 9, 'key' => 'key-9']]);
         $this->setList([
             $this->addNewsletter(1, '2026-11-01T00:00:00+01:00'),
             ['id' => 9, 'createdAt' => '2026-11-02T00:00:00+01:00'],
@@ -296,6 +359,7 @@ final class NewsletterImporterTest extends UnitTestCase
         self::assertNull($this->removedUids);
         self::assertSame(0, $result->removed);
         self::assertCount(1, $result->warnings);
+        self::assertSame([...$result->errors, ...$result->warnings], $this->loggedMessages);
     }
 
     #[Test]
@@ -303,7 +367,7 @@ final class NewsletterImporterTest extends UnitTestCase
     {
         $this->importCursor->method('get')->willReturn(null);
         $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-9' => true]);
-        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => 'key-9']);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => ['id' => 9, 'key' => 'key-9']]);
         $this->setList([]);
         $this->importCursor->expects(self::never())->method('set');
 
@@ -312,6 +376,7 @@ final class NewsletterImporterTest extends UnitTestCase
         self::assertNull($this->removedUids);
         self::assertSame(0, $result->removed);
         self::assertCount(1, $result->warnings);
+        self::assertSame($result->warnings, $this->loggedMessages);
     }
 
     #[Test]

@@ -51,21 +51,30 @@ class NewsletterWriter
     }
 
     /**
-     * Returns the newsletters (including hidden ones) in the scope of the import run whose key is not listed by Campus Mails
+     * Returns the newsletters (including hidden ones) in the scope of the import run whose key is not listed by Campus Mails.
+     * Newsletters that were removed by the import and restored in TYPO3 are not included, otherwise the next run
+     * would remove them again.
      *
      * @param array<string, true> $listedKeys keys of all newsletters listed by Campus Mails in the scope of the run
-     * @return array<int, string> keys by uid
+     * @param int|null $createdSince only newsletters created in Campus Mails at or after this timestamp; null: all
+     * @return array<int, array{id: int, key: string}> id and key in Campus Mails by uid
      */
-    public function findObsoleteNewsletters(ImportOptions $options, array $listedKeys): array
+    public function findObsoleteNewsletters(ImportOptions $options, array $listedKeys, ?int $createdSince): array
     {
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable(NewsletterRepository::TABLE);
         $queryBuilder->getRestrictions()->removeAll()->add(GeneralUtility::makeInstance(DeletedRestriction::class));
         $queryBuilder
-            ->select('uid', 'cm_import_key')
+            ->select('uid', 'cm_import_id', 'cm_import_key')
             ->from(NewsletterRepository::TABLE)
             ->where(
-                $queryBuilder->expr()->eq('cm_import_source', $queryBuilder->createNamedParameter($options->importSource))
+                $queryBuilder->expr()->eq('cm_import_source', $queryBuilder->createNamedParameter($options->importSource)),
+                $queryBuilder->expr()->eq('cm_removed_at', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT))
             );
+        if ($createdSince !== null) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->gte('source_created_at', $queryBuilder->createNamedParameter($createdSince, Connection::PARAM_INT))
+            );
+        }
         if ($options->mandators !== []) {
             $queryBuilder->andWhere(
                 $queryBuilder->expr()->in('cm_mandator_id', $queryBuilder->createNamedParameter($options->mandators, Connection::PARAM_INT_ARRAY))
@@ -85,7 +94,7 @@ class NewsletterWriter
         foreach ($queryBuilder->executeQuery()->iterateAssociative() as $row) {
             $key = (string)$row['cm_import_key'];
             if (!isset($listedKeys[$key])) {
-                $obsolete[(int)$row['uid']] = $key;
+                $obsolete[(int)$row['uid']] = ['id' => (int)$row['cm_import_id'], 'key' => $key];
             }
         }
         return $obsolete;

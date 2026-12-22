@@ -29,7 +29,11 @@ Der nächste erfolgreiche vollständige Abgleich kann ihn übernehmen, wenn er i
 
 ### Ein Newsletter soll von der Webseite verschwinden
 
-Verbergen Sie den Datensatz in TYPO3, wenn Sie den Newsletter sofort ausblenden möchten. Wenn Sie die Webansicht in Campus Mails abschalten oder den Newsletter dort löschen, entfernt TYPO3 den Datensatz beim nächsten erfolgreichen vollständigen Abgleich. Bleibt die Abfrage ganz leer, greift der Schutz vor versehentlicher Massenlöschung. Verbergen oder löschen Sie den Datensatz dann direkt in TYPO3.
+Verbergen Sie den Datensatz in TYPO3, wenn Sie den Newsletter sofort ausblenden möchten. Wenn Sie die Webansicht in Campus Mails abschalten oder den Newsletter dort löschen, entfernt TYPO3 den Datensatz beim nächsten erfolgreichen vollständigen Abgleich. Eine Ausnahme ist der älteste Newsletter, den Campus Mails noch bereitstellt: Er bleibt in TYPO3 stehen. Bleibt die Abfrage ganz leer, greift der Schutz vor versehentlicher Massenlöschung. Verbergen oder löschen Sie den Datensatz in beiden Fällen direkt in TYPO3.
+
+### Was passiert, wenn Campus Mails alte Mailings automatisch löscht?
+
+Campus Mails löscht Mailings nach einer eingestellten Frist, standardmäßig 185 Tage nach der Erstellung. Bereits übernommene Newsletter bleiben im TYPO3-Archiv erhalten.
 
 ### Was passiert, wenn ich einen Newsletter in TYPO3 lösche?
 
