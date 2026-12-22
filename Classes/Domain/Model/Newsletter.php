@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BrainAppeal\CampusMailsConnector\Domain\Model;
 
+// TYPO3 13 only knows this namespace, TYPO3 14 supports it as alias of TYPO3\CMS\Extbase\Attribute
+use TYPO3\CMS\Extbase\Annotation\ORM\Lazy;
 use TYPO3\CMS\Extbase\Domain\Model\FileReference;
 use TYPO3\CMS\Extbase\DomainObject\AbstractEntity;
 use TYPO3\CMS\Extbase\Persistence\ObjectStorage;
@@ -26,16 +28,19 @@ class Newsletter extends AbstractEntity
     /**
      * @var ObjectStorage<FileReference>
      */
+    #[Lazy]
     protected ObjectStorage $images;
 
     /**
      * @var ObjectStorage<FileReference>
      */
+    #[Lazy]
     protected ObjectStorage $attachments;
 
     /**
      * @var ObjectStorage<FileReference>
      */
+    #[Lazy]
     protected ObjectStorage $inlineFiles;
 
     protected int $cmMandatorId = 0;
