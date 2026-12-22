@@ -125,6 +125,48 @@ final class ApiConnectorTest extends UnitTestCase
     }
 
     #[Test]
+    public function redirectsAreNotFollowedWithTheApiKey(): void
+    {
+        $subject = $this->createSubject([new Response(301, ['Location' => 'https://other.example.org/api/newsletters'])]);
+
+        try {
+            iterator_to_array($subject->fetchNewsletterList($this->createOptions(), null));
+            self::fail('No exception thrown');
+        } catch (ApiException $e) {
+            self::assertSame(1766401201, $e->getCode());
+        }
+        self::assertCount(1, $this->requests);
+        self::assertFalse($this->requests[0]['options']['allow_redirects']);
+    }
+
+    #[Test]
+    public function theApiKeyIsNotSentToOtherHosts(): void
+    {
+        $subject = $this->createSubject([
+            self::jsonResponse([
+                'hydra:member' => [],
+                'hydra:view' => ['hydra:next' => 'https://other.example.org/api/newsletters?page=2'],
+            ]),
+        ]);
+
+        try {
+            iterator_to_array($subject->fetchNewsletterList($this->createOptions(), null));
+            self::fail('No exception thrown');
+        } catch (ApiException $e) {
+            self::assertSame(1766401202, $e->getCode());
+        }
+        self::assertCount(1, $this->requests);
+    }
+
+    #[Test]
+    public function absoluteUrlsOfTheSameOriginAreAccepted(): void
+    {
+        $subject = $this->createSubject([self::jsonResponse(['id' => 40])]);
+
+        self::assertNotNull($subject->fetchNewsletter($this->createOptions(), 'https://Mails.example.org:443/api/newsletters/40'));
+    }
+
+    #[Test]
     public function serverErrorOfTheListThrowsAnApiException(): void
     {
         $subject = $this->createSubject([new Response(500)]);

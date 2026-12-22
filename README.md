@@ -76,7 +76,7 @@ vendor/bin/typo3 campusmails:import https://mails.example.org 123
 
 | Argument / Option | Bedeutung |
 |---|---|
-| `base-url` | Basisadresse der Campus-Mails-Instanz, z. B. `https://mails.example.org` |
+| `base-url` | Basisadresse der Campus-Mails-Instanz, z. B. `https://mails.example.org`. Der Import folgt bei API-Anfragen keinen Weiterleitungen, damit der API-Key nicht an andere Server gelangt. Deshalb die endgültige Adresse mit `https://` angeben. |
 | `pid` | UID des Ordners für die Newsletter |
 | `--api-key` | API-Key. Ohne diese Option verwendet der Import die Umgebungsvariable `CAMPUS_MAILS_API_KEY`. |
 | `--folder` | Zielordner im Format `<Speicher-UID>:/<Pfad>/`, standardmäßig `1:/campus_mails/`. Neue Dateien werden je Newsletter in einem Unterordner abgelegt. |

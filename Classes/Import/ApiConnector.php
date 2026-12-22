@@ -9,6 +9,8 @@ use BrainAppeal\CampusMailsConnector\Import\Exception\ApiException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriComparator;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Http\RequestFactory;
@@ -154,8 +156,13 @@ class ApiConnector
                 'X-API-KEY' => $options->apiKey,
                 'Accept' => 'application/ld+json',
             ],
+            // Guzzle would send the API key to the target of the redirect, even on another host
+            'allow_redirects' => false,
         ]);
         $statusCode = $response->getStatusCode();
+        if ($statusCode >= 300 && $statusCode < 400) {
+            throw new ApiException(sprintf('The Campus Mails API redirected %s (HTTP %d). Check the base URL, redirects are not followed.', $url, $statusCode), 1766401201);
+        }
         if ($statusCode === 404 && $allowNotFound) {
             return null;
         }
@@ -230,10 +237,15 @@ class ApiConnector
 
     /**
      * Resolves absolute paths like "/api/newsletters?page=2" against the origin of the base URL
+     *
+     * @throws ApiException if the URL belongs to another origin, which must not receive the API key
      */
     private function resolveUrl(string $url, ImportOptions $options): string
     {
         if (preg_match('#^https?://#i', $url)) {
+            if (UriComparator::isCrossOrigin(new Uri($options->getOrigin()), new Uri($url))) {
+                throw new ApiException(sprintf('The Campus Mails API returned the URL %s, which does not belong to %s.', $url, $options->getOrigin()), 1766401202);
+            }
             return $url;
         }
         return $options->getOrigin() . '/' . ltrim($url, '/');
