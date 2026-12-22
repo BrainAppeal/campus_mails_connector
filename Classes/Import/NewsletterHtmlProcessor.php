@@ -20,7 +20,9 @@ class NewsletterHtmlProcessor
      */
     public function findFileUrls(string $html, string $host): array
     {
-        $pattern = '#https?://' . preg_quote($host, '#') . '(?::\d+)?/mail/[^\s"\'<>()]+#i';
+        // Encoded quotes end the URL as well, e.g. in style="background:url(&quot;https://...&quot;)"
+        $encodedQuote = '&(?:quot|apos|\#0*3[49]|\#x0*2[27]);';
+        $pattern = '#https?://' . preg_quote($host, '#') . '(?::\d+)?/mail/(?:(?!' . $encodedQuote . ')[^\s"\'<>()])+#i';
         preg_match_all($pattern, $html, $matches);
         $urls = [];
         foreach ($matches[0] as $url) {

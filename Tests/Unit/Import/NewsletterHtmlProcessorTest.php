@@ -41,6 +41,23 @@ final class NewsletterHtmlProcessorTest extends UnitTestCase
     }
 
     #[Test]
+    public function findFileUrlsEndsAtEncodedQuotes(): void
+    {
+        $html = '<td style="background:url(&quot;https://mails.example.org/mail/d1/a1/one.png&quot;)">'
+            . '<td style="background:url(&#039;https://mails.example.org/mail/d1/a2/two.png?x=1&amp;y=2&#039;)">'
+            . '<td style="background:url(&#x27;https://mails.example.org/mail/d1/a3/three.png&#x27;)">';
+
+        self::assertSame(
+            [
+                'https://mails.example.org/mail/d1/a1/one.png',
+                'https://mails.example.org/mail/d1/a2/two.png?x=1&y=2',
+                'https://mails.example.org/mail/d1/a3/three.png',
+            ],
+            $this->subject->findFileUrls($html, self::HOST)
+        );
+    }
+
+    #[Test]
     public function replaceUrlsReplacesPlainAndEncodedUrls(): void
     {
         $html = '<img src="https://mails.example.org/mail/d1/a1/logo.png">'
