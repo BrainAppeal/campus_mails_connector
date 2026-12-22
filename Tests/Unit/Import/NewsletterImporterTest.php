@@ -12,10 +12,13 @@ use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use BrainAppeal\CampusMailsConnector\Import\ImportCursor;
 use BrainAppeal\CampusMailsConnector\Import\ImportOptions;
+use BrainAppeal\CampusMailsConnector\Import\NewsletterFileRemover;
 use BrainAppeal\CampusMailsConnector\Import\NewsletterHtmlProcessor;
 use BrainAppeal\CampusMailsConnector\Import\NewsletterImporter;
 use BrainAppeal\CampusMailsConnector\Import\NewsletterWriter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use Psr\Log\AbstractLogger;
@@ -30,6 +33,8 @@ final class NewsletterImporterTest extends UnitTestCase
     private AssetDownloader&Stub $assetDownloader;
 
     private NewsletterWriter&Stub $newsletterWriter;
+
+    private NewsletterFileRemover&Stub $newsletterFileRemover;
 
     private ImportCursor&MockObject $importCursor;
 
@@ -79,6 +84,7 @@ final class NewsletterImporterTest extends UnitTestCase
                 $this->removedUids = $uids;
             }
         );
+        $this->newsletterFileRemover = self::createStub(NewsletterFileRemover::class);
         $this->importCursor = $this->createMock(ImportCursor::class);
         $logger = new class (function (string $message): void {
             $this->loggedMessages[] = $message;
@@ -97,6 +103,7 @@ final class NewsletterImporterTest extends UnitTestCase
             $this->assetDownloader,
             new NewsletterHtmlProcessor(),
             $this->newsletterWriter,
+            $this->newsletterFileRemover,
             $this->importCursor,
             $logger
         );
@@ -289,6 +296,83 @@ final class NewsletterImporterTest extends UnitTestCase
         self::assertSame(1, $result->created);
         self::assertSame(1, $result->skipped);
         self::assertSame(['Removed 1 newsletters no longer listed by Campus Mails: key-9'], $this->loggedMessages);
+    }
+
+    /**
+     * @return array<string, array{int, int, bool}>
+     */
+    public static function storageDaysDataProvider(): array
+    {
+        return [
+            'unknown storage time' => [0, 10, false],
+            'oldest listed newsletter within the storage time' => [100, 99, true],
+            'oldest listed newsletter older than the storage time' => [5, 10, false],
+        ];
+    }
+
+    /**
+     * @param int $expectedDays age of the oldest newsletters compared with the list
+     */
+    #[Test]
+    #[DataProvider('storageDaysDataProvider')]
+    public function newslettersWithinTheStorageTimeAreComparedWithTheList(int $storageDays, int $expectedDays, bool $isStorageTimeUsed): void
+    {
+        $createdSince = null;
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturnCallback(
+            static function (ImportOptions $options, array $keys, ?int $timestamp) use (&$createdSince): array {
+                $createdSince = $timestamp;
+                return [];
+            }
+        );
+        $this->setList([$this->addNewsletter(1, (new \DateTimeImmutable('-10 days'))->format(\DateTimeInterface::ATOM))]);
+        $this->importCursor->expects(self::once())->method('set');
+
+        $this->subject->run(new ImportOptions('https://mails.example.org', 'secret', 5, storageDays: $storageDays));
+
+        self::assertEqualsWithDelta(time() - $expectedDays * 86400, $createdSince, 5);
+        self::assertSame($isStorageTimeUsed, $createdSince < time() - 11 * 86400);
+    }
+
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function filesOfRemovedNewslettersAreOnlyDeletedIfRequested(bool $deleteFiles): void
+    {
+        $deletedFor = [];
+        $this->newsletterFileRemover->method('removeFiles')->willReturnCallback(
+            static function (array $uids) use (&$deletedFor): int {
+                $deletedFor[] = $uids;
+                return 3;
+            }
+        );
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-9' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => ['id' => 9, 'key' => 'key-9']]);
+        $this->setList([$this->addNewsletter(1, '2026-11-01T00:00:00+01:00')]);
+        $this->importCursor->expects(self::once())->method('set');
+
+        $result = $this->subject->run(new ImportOptions('https://mails.example.org', 'secret', 5, deleteFiles: $deleteFiles));
+
+        self::assertSame($deleteFiles ? [[7]] : [], $deletedFor);
+        self::assertSame($deleteFiles ? 3 : 0, $result->removedFiles);
+        self::assertSame(1, $result->removed);
+        self::assertSame(0, $result->failed);
+    }
+
+    #[Test]
+    public function failedDeletionOfFilesIsReported(): void
+    {
+        $this->newsletterFileRemover->method('removeFiles')->willThrowException(new \RuntimeException('No permission'));
+        $this->newsletterWriter->method('findImportedKeys')->willReturn(['key-1' => true, 'key-9' => true]);
+        $this->newsletterWriter->method('findObsoleteNewsletters')->willReturn([7 => ['id' => 9, 'key' => 'key-9']]);
+        $this->setList([$this->addNewsletter(1, '2026-11-01T00:00:00+01:00')]);
+        $this->importCursor->expects(self::once())->method('set');
+
+        $result = $this->subject->run(new ImportOptions('https://mails.example.org', 'secret', 5, deleteFiles: true));
+
+        self::assertSame(1, $result->removed);
+        self::assertSame(1, $result->failed);
+        self::assertStringContainsString('key-9 could not be deleted, delete them manually: No permission', $result->errors[0]);
     }
 
     #[Test]

@@ -36,6 +36,7 @@ class NewsletterImporter
         private readonly AssetDownloader $assetDownloader,
         private readonly NewsletterHtmlProcessor $htmlProcessor,
         private readonly NewsletterWriter $newsletterWriter,
+        private readonly NewsletterFileRemover $newsletterFileRemover,
         private readonly ImportCursor $importCursor,
         private readonly LoggerInterface $logger,
     ) {}
@@ -152,13 +153,19 @@ class NewsletterImporter
 
     /**
      * Removes the newsletters in the scope of the run that are no longer listed by Campus Mails, except those older
-     * than the oldest listed newsletter (deleted by Campus Mails after its storage time)
+     * than the oldest listed newsletter and the storage time (deleted by Campus Mails after its storage time)
      *
      * @param array<string, true> $listedKeys
      */
     private function removeObsoleteNewsletters(ImportOptions $options, ImportResult $result, array $listedKeys, ?int $oldestListed, bool $isListValid): void
     {
-        $obsolete = $this->newsletterWriter->findObsoleteNewsletters($options, $listedKeys, $oldestListed);
+        $createdSince = $oldestListed;
+        if ($createdSince !== null && $options->storageDays > 0) {
+            // Newsletters within the storage time can't be deleted by Campus Mails automatically. One day is left out,
+            // because the time of the automatic deletion is not known exactly.
+            $createdSince = min($createdSince, time() - ($options->storageDays - 1) * 86400);
+        }
+        $obsolete = $this->newsletterWriter->findObsoleteNewsletters($options, $listedKeys, $createdSince);
         if ($obsolete === []) {
             return;
         }
@@ -186,6 +193,26 @@ class NewsletterImporter
         } catch (\Throwable $e) {
             $result->failed++;
             $message = sprintf('The newsletters no longer listed by Campus Mails could not be removed: %s', $e->getMessage());
+            $result->addError($message);
+            $this->logger->error($message, ['exception' => $e, 'importSource' => $options->importSource]);
+            return;
+        }
+        if ($options->deleteFiles) {
+            $this->removeFiles($options, $result, $obsolete);
+        }
+    }
+
+    /**
+     * @param array<int, array{id: int, key: string}> $newsletters removed newsletters by uid
+     */
+    private function removeFiles(ImportOptions $options, ImportResult $result, array $newsletters): void
+    {
+        try {
+            $baseFolder = $this->assetDownloader->getFolder($options->folderIdentifier);
+            $result->removedFiles = $this->newsletterFileRemover->removeFiles(array_keys($newsletters), $baseFolder);
+        } catch (\Throwable $e) {
+            $result->failed++;
+            $message = sprintf('The files of the removed newsletters %s could not be deleted, delete them manually: %s', implode(', ', array_column($newsletters, 'key')), $e->getMessage());
             $result->addError($message);
             $this->logger->error($message, ['exception' => $e, 'importSource' => $options->importSource]);
         }

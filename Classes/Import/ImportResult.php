@@ -26,6 +26,11 @@ final class ImportResult
      */
     public int $removed = 0;
 
+    /**
+     * Files of the removed newsletters deleted from the file storage
+     */
+    public int $removedFiles = 0;
+
     public int $failed = 0;
 
     public bool $limitReached = false;

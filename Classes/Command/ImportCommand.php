@@ -70,7 +70,9 @@ class ImportCommand extends Command
             ->addOption('partial', null, InputOption::VALUE_NONE, 'Only request the newsletters created since the last run; faster, but neither finds newsletters whose web view was enabled later nor deletes newsletters deleted in Campus Mails')
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Maximum number of new newsletters to process in this run (imported or failed), 0 = no limit', '0')
             ->addOption('download-delay', null, InputOption::VALUE_REQUIRED, 'Pause between two file downloads in seconds; avoids the rate limit of Campus Mails', (string)ImportOptions::DEFAULT_DOWNLOAD_DELAY)
-            ->addOption('hide-new', null, InputOption::VALUE_NONE, 'Create newly imported newsletters as hidden, e.g. to keep test newsletters off the website; existing newsletters are not changed');
+            ->addOption('hide-new', null, InputOption::VALUE_NONE, 'Create newly imported newsletters as hidden, e.g. to keep test newsletters off the website; existing newsletters are not changed')
+            ->addOption('storage-days', null, InputOption::VALUE_REQUIRED, 'Storage time of the mailings in Campus Mails in days (setting "Löschen von Mailings"); newsletters younger than this are deleted in TYPO3, even if they are older than the oldest listed one, 0 = unknown', '0')
+            ->addOption('delete-files', null, InputOption::VALUE_NONE, 'Delete the images and attachments of the newsletters deleted by the import as well, if they are not used elsewhere; restored newsletters then lack their files');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -169,7 +171,7 @@ class ImportCommand extends Command
         if ($until !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string)$input->getOption('until')))) {
             $until = $until->modify('+1 day');
         }
-        foreach (['pid' => $input->getArgument('pid'), 'limit' => $input->getOption('limit')] as $name => $value) {
+        foreach (['pid' => $input->getArgument('pid'), 'limit' => $input->getOption('limit'), 'storage-days' => $input->getOption('storage-days')] as $name => $value) {
             if (!ctype_digit((string)$value)) {
                 throw new \InvalidArgumentException(sprintf('"%s" must be a non-negative integer.', $name), 1762863003);
             }
@@ -201,6 +203,8 @@ class ImportCommand extends Command
             $mandators,
             (float)$downloadDelay,
             (bool)$input->getOption('hide-new'),
+            (int)$input->getOption('storage-days'),
+            (bool)$input->getOption('delete-files'),
         );
     }
 
@@ -229,6 +233,7 @@ class ImportCommand extends Command
             ['Skipped (already imported)' => (string)$result->skipped],
             ['No longer available' => (string)$result->unavailable],
             ['Deleted (no longer listed by Campus Mails)' => (string)$result->removed],
+            ['Deleted files' => (string)$result->removedFiles],
             ['Failed' => (string)$result->failed],
             ['Stored import state' => $result->cursor ?? '-'],
         );

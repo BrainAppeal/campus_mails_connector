@@ -15,7 +15,7 @@ Die Installation, die Einrichtung des Imports und die Anpassung des Archivs sind
 * TYPO3 übernimmt Betreff, Versanddatum, die Webansicht mit ihrer Gestaltung und den zugehörigen Campus-Mails-Mandanten. Empfängerlisten und Versandstatistiken gehören nicht zum Import.
 * Die Erweiterung übernimmt Bilder, Anhänge und weitere verlinkte Dateien aus Campus Mails, soweit sie beim Abruf verfügbar sind. Dateien, die TYPO3 bereits gespeichert hat, bleiben nach Ablauf der ursprünglichen Download-Links verfügbar. Wählen Sie in Campus Mails eine Ablaufzeit, die ausreichend Zeit für den Abruf lässt.
 * Bilder und andere Ressourcen von externen Servern können beim Anzeigen des Newsletters weiterhin von dort geladen werden. Die Extension entfernt den Link zur Campus-Mails-Webansicht aus dem importierten HTML und zeigt den Newsletter in einem in TYPO3 eingebetteten Frame an.
-* Bilder und Anhänge liegen in einem öffentlichen Dateispeicher. Wenn Sie einen Newsletter in TYPO3 verbergen oder löschen, können seine Dateien über ihre direkten URLs weiterhin erreichbar sein.
+* Bilder und Anhänge liegen in einem öffentlichen Dateispeicher. Wenn Sie einen Newsletter in TYPO3 verbergen oder löschen, können seine Dateien über ihre direkten URLs weiterhin erreichbar sein. Ihr Integrator kann einstellen, dass der Import die Dateien der in Campus Mails zurückgezogenen Newsletter mit löscht.
 
 ## Nach der Veröffentlichung
 
@@ -29,7 +29,7 @@ Der nächste erfolgreiche vollständige Abgleich kann ihn übernehmen, wenn er i
 
 ### Ein Newsletter soll von der Webseite verschwinden
 
-Verbergen Sie den Datensatz in TYPO3, wenn Sie den Newsletter sofort ausblenden möchten. Wenn Sie die Webansicht in Campus Mails abschalten oder den Newsletter dort löschen, entfernt TYPO3 den Datensatz beim nächsten erfolgreichen vollständigen Abgleich. Eine Ausnahme ist der älteste Newsletter, den Campus Mails noch bereitstellt: Er bleibt in TYPO3 stehen. Bleibt die Abfrage ganz leer, greift der Schutz vor versehentlicher Massenlöschung. Verbergen oder löschen Sie den Datensatz in beiden Fällen direkt in TYPO3.
+Verbergen Sie den Datensatz in TYPO3, wenn Sie den Newsletter sofort ausblenden möchten. Wenn Sie die Webansicht in Campus Mails abschalten oder den Newsletter dort löschen, entfernt TYPO3 den Datensatz beim nächsten erfolgreichen vollständigen Abgleich. Eine Ausnahme ist der älteste Newsletter, den Campus Mails noch bereitstellt: Er bleibt in TYPO3 stehen, sofern Ihr Integrator die Aufbewahrungsfrist von Campus Mails nicht im Import eingestellt hat. Bleibt die Abfrage ganz leer, greift der Schutz vor versehentlicher Massenlöschung. Verbergen oder löschen Sie den Datensatz in beiden Fällen direkt in TYPO3.
 
 ### Was passiert, wenn Campus Mails alte Mailings automatisch löscht?
 

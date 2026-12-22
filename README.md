@@ -88,12 +88,14 @@ vendor/bin/typo3 campusmails:import https://mails.example.org 123
 | `--limit` | Höchstzahl neu importierter Newsletter und fehlgeschlagener Importversuche je Lauf. `0` bedeutet kein Limit (Standard). |
 | `--download-delay` | Pause zwischen zwei Datei-Downloads in Sekunden, Standard `1`; `0`, wenn der TYPO3-Server von der Ratenbegrenzung ausgenommen ist |
 | `--hide-new` | neu importierte Newsletter versteckt anlegen (`hidden=1`), z. B. um Test-Newsletter nicht auf der Webseite zu zeigen; vorhandene Newsletter bleiben unverändert. Campus Mails liefert kein Versteckt-Kennzeichen. |
+| `--storage-days` | Aufbewahrungsfrist der Mailings in Campus Mails in Tagen (Einstellung *Löschen von Mailings*). Nicht mehr aufgelistete Newsletter, die jünger sind, löscht der Import auch dann, wenn sie älter als der älteste aufgelistete sind. `0` bedeutet unbekannt (Standard). Nicht höher als in Campus Mails angeben, sonst löscht der Import abgelaufene Newsletter aus dem Archiv. |
+| `--delete-files` | mit den vom Import gelöschten Newslettern auch ihre Bilder und Anhänge aus dem Zielordner löschen, sofern sie nirgends sonst verwendet werden. Ein aus dem Papierkorb wiederhergestellter Newsletter hat diese Dateien dann nicht mehr. |
 
 Beispiel: alle Newsletter, die 2026 angelegt wurden: `--since=2026-01-01 --until=2026-12-31`.
 
 Auf mehrsprachigen Sites ordnet `--language=-1` die Newsletter allen Sprachen zu. Bei `0` hängt die Anzeige in anderen Sprachen von der Fallback-Konfiguration der Site ab.
 
-Der angegebene Speicher muss existieren und öffentliche Datei-URLs liefern, z. B. `fileadmin`. Fehlende Ordner legt der Import beim ersten Gebrauch an. Auch bei verborgenen oder gelöschten Newsletter-Datensätzen können die Dateien über ihre direkten URLs erreichbar bleiben.
+Der angegebene Speicher muss existieren und öffentliche Datei-URLs liefern, z. B. `fileadmin`. Fehlende Ordner legt der Import beim ersten Gebrauch an. Auch bei verborgenen oder gelöschten Newsletter-Datensätzen können die Dateien über ihre direkten URLs erreichbar bleiben. Für vom Import gelöschte Newsletter lässt sich das mit `--delete-files` vermeiden.
 
 ### 5. Regelmäßig ausführen
 
@@ -114,7 +116,7 @@ Bei fehlgeschlagenen Importen zeigt der Planer die Fehlermeldung an. Details ste
   * Neue Newsletter werden importiert. Das gilt auch für ältere Newsletter, deren Webansicht erst nachträglich erlaubt wurde.
   * Newsletter, die Campus Mails nicht mehr auflistet (gelöscht oder Webansicht abgeschaltet), werden in TYPO3 gelöscht (`deleted=1`, über den Papierkorb wiederherstellbar). Vorher fragt der Import jeden dieser Newsletter einzeln ab und behält ihn, wenn Campus Mails ihn noch liefert. Wiederhergestellte Newsletter löscht der Import nicht erneut.
   * Campus Mails löscht Mailings nach einer Frist automatisch (Einstellung *Löschen von Mailings*, Standard 185 Tage ab Erstellung). Im TYPO3-Archiv bleiben sie erhalten: Der Löschabgleich berücksichtigt nur Newsletter, die mindestens so neu sind wie der älteste noch aufgelistete.
-    Die API unterscheidet nicht zwischen abgelaufenen und bewusst gelöschten Newslettern. Wird in Campus Mails gerade der älteste Newsletter gelöscht oder seine Webansicht abgeschaltet, bleibt er deshalb in TYPO3 stehen und muss dort gelöscht werden.
+    Die API unterscheidet nicht zwischen abgelaufenen und bewusst gelöschten Newslettern. Wird in Campus Mails gerade der älteste Newsletter gelöscht oder seine Webansicht abgeschaltet, bleibt er deshalb in TYPO3 stehen und muss dort gelöscht werden. Ist die Frist mit `--storage-days` angegeben, löscht der Import ihn innerhalb dieser Frist ebenfalls.
     Der Löschabgleich umfasst die Datensätze derselben Instanz innerhalb von `--since`, `--until` und `--mandator`, unabhängig vom Datensatzordner und von der Sprache.
     Bei einem Fehler beim Laden der Liste bricht der Import vor dem Löschabgleich ab. Gibt es Löschkandidaten, aber die Liste ist leer oder der Import hat Einträge ohne Schlüssel, Erstellungsdatum oder Detail-URL erkannt, überspringt er die Löschung und gibt eine Warnung aus. Das betrifft auch den Fall, dass die letzte Webansicht eines Archivs abgeschaltet wird.
   * Taucht ein so gelöschter Newsletter in Campus Mails wieder auf, wird er erneut importiert.

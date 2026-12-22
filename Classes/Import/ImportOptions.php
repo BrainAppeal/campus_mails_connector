@@ -39,6 +39,9 @@ final class ImportOptions
      * @param bool $partial only request the newsletters created since the last run; newsletters deleted in Campus Mails are not removed
      * @param list<int> $mandators only newsletters of these mandators of Campus Mails; empty: all
      * @param bool $hideNew create new newsletters as hidden
+     * @param int $storageDays storage time of the mailings in Campus Mails in days; younger newsletters that are no
+     *                         longer listed were deleted on purpose; 0: unknown
+     * @param bool $deleteFiles delete the files of the newsletters removed by the import, if they are not used elsewhere
      */
     public function __construct(
         string $baseUrl,
@@ -53,6 +56,8 @@ final class ImportOptions
         array $mandators = [],
         public readonly float $downloadDelay = self::DEFAULT_DOWNLOAD_DELAY,
         public readonly bool $hideNew = false,
+        public readonly int $storageDays = 0,
+        public readonly bool $deleteFiles = false,
     ) {
         $baseUrl = trim($baseUrl);
         if (!preg_match('#^https?://#i', $baseUrl)) {
@@ -87,6 +92,9 @@ final class ImportOptions
         }
         if ($downloadDelay < 0) {
             throw new \InvalidArgumentException('The download delay must not be negative.', 1762862408);
+        }
+        if ($storageDays < 0) {
+            throw new \InvalidArgumentException('The storage time must not be negative.', 1762862409);
         }
         $this->baseUrl = $baseUrl;
         $this->host = strtolower($host);
