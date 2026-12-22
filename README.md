@@ -147,6 +147,7 @@ Das Importprotokoll liegt bei einer Composer-Installation unter `var/log/typo3_c
 | *Newsletter: Detailansicht* | Betreff, Versanddatum, der Newsletter in einem `iframe`, Anhänge zum Download | Listenseite für den Link zurück |
 
 Der Betreff des Newsletters wird als Seitentitel der Detailseite verwendet. Unbekannte oder versteckte Newsletter ergeben „404 Not Found“, ebenso Newsletter außerhalb des konfigurierten Ordners ([Einstellungen](#templates-und-einstellungen)).
+Auch Seitenzahlen hinter der letzten Seite der Liste ergeben „404 Not Found“. Mehrere Listen auf derselben Seite teilen sich die Seitenzahl, daher je Seite nur eine Liste mit Seitennavigation einsetzen.
 
 ### Newsletter im iframe
 Der Newsletter ist ein vollständiges HTML-Dokument mit eigenen Styles und wird deshalb nicht direkt in die Seite eingefügt.

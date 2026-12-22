@@ -28,6 +28,9 @@ class NewsletterController extends ActionController
         private readonly NewsletterPageTitleProvider $pageTitleProvider,
     ) {}
 
+    /**
+     * @throws PropagateResponseException with "404 Not Found", if the page of the pagination does not exist
+     */
     public function listAction(int $currentPage = 1): ResponseInterface
     {
         $itemsPerPage = max(1, (int)($this->settings['itemsPerPage'] ?? 10));
@@ -35,6 +38,10 @@ class NewsletterController extends ActionController
         $pagination = new SlidingWindowPagination($paginator, max(1, (int)($this->settings['maximumNumberOfLinks'] ?? 5)));
         // New newsletters must appear immediately; the DataHandler flushes this tag on import
         $this->addCacheTags(new CacheTag(NewsletterRepository::TABLE));
+        // The paginator displays the last page instead, so each number would be a separate page with the same content
+        if ($currentPage > max(1, $paginator->getNumberOfPages())) {
+            $this->throwPageNotFound('The page of the newsletter list does not exist.', 1766400201);
+        }
         $this->view->assignMultiple([
             'paginator' => $paginator,
             'pagination' => $pagination,
@@ -72,12 +79,19 @@ class NewsletterController extends ActionController
     {
         $newsletter = $uid > 0 ? $this->newsletterRepository->findByUid($uid) : null;
         if (!$newsletter instanceof Newsletter || !$this->isInStorage($newsletter)) {
-            $response = GeneralUtility::makeInstance(ErrorController::class)
-                ->pageNotFoundAction($this->request, 'The newsletter does not exist.');
-            throw new PropagateResponseException($response, 1762870101);
+            $this->throwPageNotFound('The newsletter does not exist.', 1762870101);
         }
         $this->addCacheTags(new CacheTag(NewsletterRepository::TABLE . '_' . $newsletter->getUid()));
         return $newsletter;
+    }
+
+    /**
+     * @throws PropagateResponseException
+     */
+    private function throwPageNotFound(string $message, int $code): never
+    {
+        $response = GeneralUtility::makeInstance(ErrorController::class)->pageNotFoundAction($this->request, $message);
+        throw new PropagateResponseException($response, $code);
     }
 
     /**

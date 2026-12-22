@@ -10,21 +10,25 @@ use BrainAppeal\CampusMailsConnector\Domain\Repository\NewsletterRepository;
 use BrainAppeal\CampusMailsConnector\PageTitle\NewsletterPageTitleProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use TYPO3\CMS\Core\Http\PropagateResponseException;
 use TYPO3\CMS\Core\Http\Response;
 use TYPO3\CMS\Core\Http\ResponseFactory;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\StreamFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Core\View\ViewInterface;
 use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 use TYPO3\CMS\Extbase\Mvc\ExtbaseRequestParameters;
 use TYPO3\CMS\Extbase\Mvc\Request;
+use TYPO3\CMS\Extbase\Persistence\QueryInterface;
+use TYPO3\CMS\Extbase\Persistence\QueryResultInterface;
 use TYPO3\CMS\Frontend\Controller\ErrorController;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class NewsletterControllerTest extends UnitTestCase
 {
-    private function createSubject(string|int|null $storagePid): NewsletterController
+    private function createSubject(string|int|null $storagePid, ?NewsletterRepository $listRepository = null): NewsletterController
     {
         $newsletter = new Newsletter();
         $newsletter->setPid(20);
@@ -38,7 +42,7 @@ final class NewsletterControllerTest extends UnitTestCase
             $storagePid !== null ? ['persistence' => ['storagePid' => $storagePid]] : []
         );
 
-        $subject = new NewsletterController($repository, new NewsletterPageTitleProvider());
+        $subject = new NewsletterController($listRepository ?? $repository, new NewsletterPageTitleProvider());
         $subject->injectConfigurationManager($configurationManager);
         $subject->injectResponseFactory(new ResponseFactory());
         $subject->injectStreamFactory(new StreamFactory());
@@ -81,5 +85,38 @@ final class NewsletterControllerTest extends UnitTestCase
         $this->expectExceptionCode(1762870101);
 
         $this->createSubject('10')->htmlAction(7);
+    }
+
+    #[Test]
+    #[TestWith([0, 1, false])]
+    #[TestWith([0, 2, true])]
+    #[TestWith([11, 2, false])]
+    #[TestWith([11, 3, true])]
+    public function pagesBehindTheEndOfTheListAreNotFound(int $newsletterCount, int $currentPage, bool $isNotFound): void
+    {
+        $errorController = self::createStub(ErrorController::class);
+        $errorController->method('pageNotFoundAction')->willReturn(new Response(null, 404));
+        if ($isNotFound) {
+            GeneralUtility::addInstance(ErrorController::class, $errorController);
+            $this->expectException(PropagateResponseException::class);
+            $this->expectExceptionCode(1766400201);
+        }
+
+        $query = self::createStub(QueryInterface::class);
+        $newsletters = self::createStub(QueryResultInterface::class);
+        $newsletters->method('getQuery')->willReturn($query);
+        $newsletters->method('count')->willReturn($newsletterCount);
+        $query->method('setLimit')->willReturnSelf();
+        $query->method('setOffset')->willReturnSelf();
+        $query->method('execute')->willReturn($newsletters);
+        $repository = self::createStub(NewsletterRepository::class);
+        $repository->method('findAll')->willReturn($newsletters);
+        $view = self::createStub(ViewInterface::class);
+        $view->method('render')->willReturn('List');
+
+        $subject = $this->createSubject(null, $repository);
+        (new \ReflectionProperty($subject, 'view'))->setValue($subject, $view);
+
+        self::assertSame('List', (string)$subject->listAction($currentPage)->getBody());
     }
 }
