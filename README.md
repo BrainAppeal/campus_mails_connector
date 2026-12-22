@@ -144,7 +144,7 @@ Das Importprotokoll liegt bei einer Composer-Installation unter `var/log/typo3_c
 | *Newsletter: Liste* | Betreff und Versanddatum, neueste zuerst, mit Seitennavigation | Ausgangspunkt (Ordner), Detailseite, Newsletter pro Seite |
 | *Newsletter: Detailansicht* | Betreff, Versanddatum, der Newsletter in einem `iframe`, Anhänge zum Download | Listenseite für den Link zurück |
 
-Der Betreff des Newsletters wird als Seitentitel der Detailseite verwendet. Unbekannte oder versteckte Newsletter ergeben „404 Not Found“.
+Der Betreff des Newsletters wird als Seitentitel der Detailseite verwendet. Unbekannte oder versteckte Newsletter ergeben „404 Not Found“, ebenso Newsletter außerhalb des konfigurierten Ordners ([Einstellungen](#templates-und-einstellungen)).
 
 ### Newsletter im iframe
 Der Newsletter ist ein vollständiges HTML-Dokument mit eigenen Styles und wird deshalb nicht direkt in die Seite eingefügt.
@@ -161,6 +161,8 @@ Die Detailansicht lädt ihn in ein `iframe` über einen eigenen Seitentyp (`type
 ### Templates und Einstellungen
 Die Templates liegen in `Resources/Private/Templates/Newsletter/` und können über die Konstanten `plugin.tx_campusmailsconnector.view.templateRootPath` (sowie `partialRootPath`, `layoutRootPath`) überschrieben werden.
 Weitere Einstellungen unter `plugin.tx_campusmailsconnector` sind `persistence.storagePid`, `settings.detailPid`, `settings.itemsPerPage` (Standard `10`) und `settings.dateFormat` (Standard `d.m.Y`). Bei Site Sets stehen sie auch als Site-Settings zur Verfügung. Werte aus dem Listen-Plugin für Ausgangspunkt, Detailseite und Anzahl pro Seite haben Vorrang, sofern sie gesetzt sind. Die Listenseite für den Rücklink wird im Detail-Plugin gesetzt.
+
+Ist `persistence.storagePid` gesetzt, zeigen Detailansicht und HTML-Ausgabe nur Newsletter aus diesen Ordnern (mehrere durch Komma getrennt), andere ergeben „404 Not Found“. Der Ausgangspunkt im Listen-Plugin wirkt nur auf die Liste. Für getrennte Archive, z. B. mit einem Archiv nur für angemeldete Personen, die Konstante deshalb je Detailseite passend setzen. Ohne sie zeigt jede Detailseite die Newsletter aller Ordner.
 
 ### CSS-Klassen
 Wie bei EXT:powermail erhalten die HTML-Elemente zusätzlich zu den eigenen Klassen (`campus-mails-newsletter…`) Klassen aus TypoScript.

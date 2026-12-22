@@ -13,6 +13,7 @@ use TYPO3\CMS\Core\Cache\CacheTag;
 use TYPO3\CMS\Core\Http\PropagateResponseException;
 use TYPO3\CMS\Core\Pagination\SlidingWindowPagination;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
 use TYPO3\CMS\Extbase\Pagination\QueryResultPaginator;
 use TYPO3\CMS\Frontend\Controller\ErrorController;
@@ -65,18 +66,29 @@ class NewsletterController extends ActionController
     }
 
     /**
-     * @throws PropagateResponseException with "404 Not Found", if the newsletter does not exist or is hidden
+     * @throws PropagateResponseException with "404 Not Found", if the newsletter does not exist, is hidden or belongs to another archive
      */
     private function findNewsletter(int $uid): Newsletter
     {
         $newsletter = $uid > 0 ? $this->newsletterRepository->findByUid($uid) : null;
-        if (!$newsletter instanceof Newsletter) {
+        if (!$newsletter instanceof Newsletter || !$this->isInStorage($newsletter)) {
             $response = GeneralUtility::makeInstance(ErrorController::class)
                 ->pageNotFoundAction($this->request, 'The newsletter does not exist.');
             throw new PropagateResponseException($response, 1762870101);
         }
         $this->addCacheTags(new CacheTag(NewsletterRepository::TABLE . '_' . $newsletter->getUid()));
         return $newsletter;
+    }
+
+    /**
+     * Repository::findByUid() ignores the storage page, so newsletters of other archives would be displayed as well.
+     * Without a configured storage page, all newsletters are allowed.
+     */
+    private function isInStorage(Newsletter $newsletter): bool
+    {
+        $configuration = $this->configurationManager->getConfiguration(ConfigurationManagerInterface::CONFIGURATION_TYPE_FRAMEWORK);
+        $storagePids = array_filter(GeneralUtility::intExplode(',', (string)($configuration['persistence']['storagePid'] ?? ''), true));
+        return $storagePids === [] || in_array($newsletter->getPid(), $storagePids, true);
     }
 
     /**
