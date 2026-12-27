@@ -158,6 +158,7 @@ Die Detailansicht lädt ihn in ein `iframe` über einen eigenen Seitentyp (`type
 
 * Der Seitentyp gibt nur das HTML des Newsletters aus, mit eigenem `Content-Security-Policy`-Header (Konstante `plugin.tx_campusmailsconnector.htmlContentSecurityPolicy`).
   Für EXT:brain_frontend_csp setzt die Extension auf diesem Seitentyp `config.CSPHeader.enable = 0`. Bei zusätzlichen CSP-Headern aus dem Webserver, einem Proxy oder einer anderen Extension gelten alle Richtlinien gleichzeitig. Auch diese Header müssen das Newsletter-HTML und seine eingebettete Darstellung erlauben.
+  Einen CSP-Header aus `config.additionalHeaders` der Website ersetzt der Seitentyp durch seinen eigenen. Bei TypoScript gewinnt der Eintrag mit dem höchsten Schlüssel, deshalb verwendet die Extension `1762870010`. Eigene Einträge brauchen einen kleineren, rein numerischen Schlüssel, sonst geht die Direktive `sandbox` verloren.
 * Die CSP-Direktive `sandbox` und das `sandbox`-Attribut des `iframe` (jeweils ohne `allow-scripts`) verhindern Skripte, auch wenn die URL direkt aufgerufen wird.
   `allow-same-origin` erlaubt dem Skript `NewsletterFrame.js` der Detailseite, die Höhe des `iframe` an den Inhalt anzupassen.
 * Die Extension setzt als Standardziel für Links ein neues Fenster oder einen neuen Tab (`<base target="_blank">`), sofern das HTML noch kein `base`-Element enthält. Ein `target` direkt am Link hat Vorrang.

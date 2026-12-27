@@ -70,8 +70,10 @@ campusMailsNewsletterHtml {
         debug = 0
         index_enable = 0
         additionalHeaders {
-            10.header = Content-Security-Policy: {$plugin.tx_campusmailsconnector.htmlContentSecurityPolicy}
-            20.header = X-Robots-Tag: noindex
+            # High numbers, because the last header with the same name wins: a Content-Security-Policy in
+            # "config.additionalHeaders" of the website would replace this one including "sandbox"
+            1762870010.header = Content-Security-Policy: {$plugin.tx_campusmailsconnector.htmlContentSecurityPolicy}
+            1762870020.header = X-Robots-Tag: noindex
         }
         # EXT:brain_frontend_csp would add the policy of the website as well
         CSPHeader.enable = 0

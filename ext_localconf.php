@@ -17,6 +17,7 @@ use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Log\LogLevel;
 use TYPO3\CMS\Core\Log\Writer\Enum\Interval;
 use TYPO3\CMS\Core\Log\Writer\RotatingFileWriter;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Extbase\Utility\ExtensionUtility;
 
 defined('TYPO3') || die();
@@ -53,4 +54,11 @@ ExtensionUtility::configurePlugin(
     [NewsletterController::class => 'html'],
     [],
     ExtensionUtility::PLUGIN_TYPE_CONTENT_ELEMENT
+);
+// Extbase always creates a content element. It would output the HTML without the Content-Security-Policy of the page type.
+ExtensionManagementUtility::addTypoScript(
+    'campus_mails_connector',
+    'setup',
+    'tt_content.campusmailsconnector_newsletterhtml >',
+    'defaultContentRendering'
 );
