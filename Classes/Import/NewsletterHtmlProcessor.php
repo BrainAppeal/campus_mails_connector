@@ -12,6 +12,10 @@ namespace BrainAppeal\CampusMailsConnector\Import;
  */
 class NewsletterHtmlProcessor
 {
+    private const URL_ATTRIBUTES = ['href', 'src', 'action', 'formaction', 'xlink:href', 'data'];
+
+    private const MAX_NESTED_SCRIPTS = 20;
+
     /**
      * Returns the URLs of files hosted by Campus Mails ("/mail/<draftKey>/<assetKey>/<fileName>"),
      * with HTML entities decoded
@@ -78,25 +82,50 @@ class NewsletterHtmlProcessor
     }
 
     /**
-     * Removes scripts, event handler attributes and "javascript:" URLs.
+     * Removes scripts, event handler attributes, "srcdoc" and "javascript:" URLs.
      * Only an additional safeguard: the website must still render the HTML isolated (sandboxed iframe).
      */
     public function removeActiveContent(string $html): string
     {
-        $html = $this->replace('#<script\b[^>]*>.*?</script\s*>#is', '', $html);
-        $html = $this->replace('#<script\b[^>]*>#i', '', $html);
+        $rounds = 0;
+        do {
+            // Removing a script may join the parts of another one, e.g. "<scr<script>ipt>"
+            if (++$rounds > self::MAX_NESTED_SCRIPTS) {
+                throw new \RuntimeException('Processing the newsletter HTML failed: too many nested scripts.', 1798370406);
+            }
+            $previousHtml = $html;
+            $html = $this->replace(['#<script\b[^>]*>.*?</script\b[^>]*>#is', '#</?script\b[^>]*>#i'], '', $html);
+        } while ($html !== $previousHtml);
+        // ">" may be part of a quoted attribute value
         return $this->replaceCallback(
-            '#<[a-z][a-z0-9-]*\b[^>]*>#i',
-            fn(array $match): string => $this->replace(
-                [
-                    '#\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)#i',
-                    '#(\s(?:href|src|action|formaction|xlink:href)\s*=\s*["\']?)\s*javascript:[^"\'\s>]*#i',
-                ],
-                ['', '$1#'],
-                $match[0]
+            '#(<[a-z][^\s/>]*+)((?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+>)#i',
+            fn(array $tag): string => $tag[1] . $this->replaceCallback(
+                '#[\s/]*+([^\s/>=]++)(\s*+=\s*+)?+(?(2)("[^"]*+"|\'[^\']*+\'|[^\s>]*+))#',
+                fn(array $attribute): string => $this->filterAttribute($attribute),
+                $tag[2]
             ),
             $html
         );
+    }
+
+    /**
+     * @param array<int, string> $attribute 0: attribute with leading separators, 1: name, 2: equals sign, 3: value with quotes
+     */
+    private function filterAttribute(array $attribute): string
+    {
+        $name = strtolower($attribute[1]);
+        if (preg_match('#^on[a-z]#', $name) || $name === 'srcdoc') {
+            return '';
+        }
+        if (isset($attribute[3]) && in_array($name, self::URL_ATTRIBUTES, true)) {
+            // Browsers decode entities, also without semicolon, and ignore white space and control characters
+            $url = (string)preg_replace('/&#(x[0-9a-f]+|\d+);?/i', '&#$1;', trim($attribute[3], '"\''));
+            $url = (string)preg_replace('/[\x00-\x20]+/', '', html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            if (preg_match('#^(?:javascript:|vbscript:|data:(?:text/html|application/xhtml))#i', $url)) {
+                return substr($attribute[0], 0, -strlen($attribute[3])) . '"#"';
+            }
+        }
+        return $attribute[0];
     }
 
     /**
