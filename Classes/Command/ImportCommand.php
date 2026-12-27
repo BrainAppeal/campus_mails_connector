@@ -68,8 +68,9 @@ class ImportCommand extends Command
             ->addOption('until', null, InputOption::VALUE_REQUIRED, 'Only newsletters created up to this date (ISO 8601); a date without time includes the whole day')
             ->addOption('mandator', null, InputOption::VALUE_REQUIRED, 'Only newsletters of these mandators of Campus Mails (comma-separated ids)')
             ->addOption('partial', null, InputOption::VALUE_NONE, 'Only request the newsletters created since the last run; faster, but neither finds newsletters whose web view was enabled later nor deletes newsletters deleted in Campus Mails')
-            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Maximum number of new newsletters to process in this run (imported or failed), 0 = no limit', '0')
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Maximum number of newsletters to import in this run; the run also ends after as many failed newsletters (at least 10), 0 = no limit', '0')
             ->addOption('download-delay', null, InputOption::VALUE_REQUIRED, 'Pause between two file downloads in seconds; avoids the rate limit of Campus Mails', (string)ImportOptions::DEFAULT_DOWNLOAD_DELAY)
+            ->addOption('file-host', null, InputOption::VALUE_REQUIRED, 'Additional hosts from which images and attachments may be downloaded (comma-separated), if Campus Mails does not deliver them from the host of the base URL')
             ->addOption('hide-new', null, InputOption::VALUE_NONE, 'Create newly imported newsletters as hidden, e.g. to keep test newsletters off the website; existing newsletters are not changed')
             ->addOption('storage-days', null, InputOption::VALUE_REQUIRED, 'Storage time of the mailings in Campus Mails in days (setting "Löschen von Mailings"); newsletters younger than this are deleted in TYPO3, even if they are older than the oldest listed one, 0 = unknown', '0')
             ->addOption('delete-files', null, InputOption::VALUE_NONE, 'Delete the images and attachments of the newsletters deleted by the import as well, if they are not used elsewhere; restored newsletters then lack their files');
@@ -205,6 +206,7 @@ class ImportCommand extends Command
             (bool)$input->getOption('hide-new'),
             (int)$input->getOption('storage-days'),
             (bool)$input->getOption('delete-files'),
+            GeneralUtility::trimExplode(',', (string)$input->getOption('file-host'), true),
         );
     }
 

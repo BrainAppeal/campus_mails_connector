@@ -76,7 +76,7 @@ vendor/bin/typo3 campusmails:import https://mails.example.org 123
 
 | Argument / Option | Bedeutung |
 |---|---|
-| `base-url` | Basisadresse der Campus-Mails-Instanz, z. B. `https://mails.example.org`. Der Import folgt bei API-Anfragen keinen Weiterleitungen, damit der API-Key nicht an andere Server gelangt. Deshalb die endgültige Adresse mit `https://` angeben. |
+| `base-url` | Basisadresse der Campus-Mails-Instanz, z. B. `https://mails.example.org`. Der Import folgt bei API-Anfragen keinen Weiterleitungen, damit der API-Key nicht an andere Server gelangt. Deshalb die endgültige Adresse mit `https://` angeben. Bei `http://` wird der API-Key unverschlüsselt übertragen, der Import gibt dann eine Warnung aus. Benutzername und Passwort in der Adresse sind nicht erlaubt. |
 | `pid` | UID des Ordners für die Newsletter |
 | `--api-key` | API-Key. Ohne diese Option verwendet der Import die Umgebungsvariable `CAMPUS_MAILS_API_KEY`. |
 | `--folder` | Zielordner im Format `<Speicher-UID>:/<Pfad>/`, standardmäßig `1:/campus_mails/`. Neue Dateien werden je Newsletter in einem Unterordner abgelegt. |
@@ -85,8 +85,9 @@ vendor/bin/typo3 campusmails:import https://mails.example.org 123
 | `--until` | nur Newsletter, die vor diesem Zeitpunkt angelegt wurden. Ein Datum ohne Uhrzeit schließt den ganzen Kalendertag ein. |
 | `--mandator` | nur Newsletter dieser Mandanten von Campus Mails (IDs, durch Komma getrennt), z. B. für ein Archiv je Mandant |
 | `--partial` | Abfrage ab dem gespeicherten Stand, ohne Löschabgleich. Für nachträglich freigegebene ältere Webansichten ist ein vollständiger Lauf nötig. |
-| `--limit` | Höchstzahl neu importierter Newsletter und fehlgeschlagener Importversuche je Lauf. `0` bedeutet kein Limit (Standard). |
+| `--limit` | Höchstzahl neu importierter Newsletter je Lauf. Fehlgeschlagene Importversuche zählen getrennt: Der Lauf endet auch nach ebenso vielen, mindestens aber zehn Fehlschlägen. `0` bedeutet kein Limit (Standard). |
 | `--download-delay` | Pause zwischen zwei Datei-Downloads in Sekunden, Standard `1`; `0`, wenn der TYPO3-Server von der Ratenbegrenzung ausgenommen ist |
+| `--file-host` | weitere Hosts, von denen Bilder und Anhänge geladen werden dürfen (durch Komma getrennt, bei Bedarf mit Port), z. B. `files.example.org`. Nur nötig, wenn Campus Mails Dateien nicht über den Host der `base-url` ausliefert oder dorthin weiterleitet. |
 | `--hide-new` | neu importierte Newsletter versteckt anlegen (`hidden=1`), z. B. um Test-Newsletter nicht auf der Webseite zu zeigen; vorhandene Newsletter bleiben unverändert. Campus Mails liefert kein Versteckt-Kennzeichen. |
 | `--storage-days` | Aufbewahrungsfrist der Mailings in Campus Mails in Tagen (Einstellung *Löschen von Mailings*). Nicht mehr aufgelistete Newsletter, die jünger sind, löscht der Import auch dann, wenn sie älter als der älteste aufgelistete sind. `0` bedeutet unbekannt (Standard). Nicht höher als in Campus Mails angeben, sonst löscht der Import abgelaufene Newsletter aus dem Archiv. |
 | `--delete-files` | mit den vom Import gelöschten Newslettern auch ihre Bilder und Anhänge aus dem Zielordner löschen, sofern sie nirgends sonst verwendet werden. Ein aus dem Papierkorb wiederhergestellter Newsletter hat diese Dateien dann nicht mehr. |
@@ -126,6 +127,7 @@ Bei fehlgeschlagenen Importen zeigt der Planer die Fehlermeldung an. Details ste
 * Ein vollständiger Lauf liest die Liste auch nach Erreichen von `--limit` zu Ende und führt den Löschabgleich aus.
 * Campus Mails liefert abgelaufene Bilder und Anhänge nicht mehr in `images` und `attachments`. Im HTML können die ursprünglichen URLs weiterhin stehen.
   * Schlägt der Download eines von der API gelisteten Bilds oder Anhangs vorübergehend fehl, wird der Newsletter beim nächsten passenden Lauf erneut versucht. Das Downloadlimit liegt bei 100 MiB pro Datei. Eine gelistete Datei über diesem Limit führt ebenfalls zu einem fehlgeschlagenen Importversuch.
+  * Dateien lädt der Import nur vom Host der `base-url` und von den Hosts aus `--file-host`, auch nach Weiterleitungen. Verweist die API auf einen anderen Host, schlägt der Import des Newsletters mit einem Hinweis fehl. Nach Ergänzung des Hosts holt ihn der nächste passende Lauf nach.
   * Antwortet der Dateiserver mit HTTP 410 (abgelaufen) oder HTTP 404 (unbekannt) oder lehnt TYPO3 die Datei z. B. wegen ihrer Endung ab, importiert die Extension den Newsletter ohne die Datei und protokolliert eine Warnung. Vorhandene Links auf die Datei bleiben dann unverändert.
 * Dateien werden nacheinander mit einer Pause geladen (`--download-delay`). Bei HTTP 429 berücksichtigt der Import `Retry-After` und wiederholt die Anfrage bis zu siebenmal. Die Wartezeit steigt mit den Versuchen und ist auf 60 Sekunden begrenzt.
   Alle Anfragen senden den User-Agent `TYPO3-CampusMailsConnector`, mit dem Campus Mails den TYPO3-Server von der Ratenbegrenzung ausnehmen kann. Alternativ ist das über die IP-Adresse möglich.

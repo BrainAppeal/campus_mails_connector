@@ -31,6 +31,12 @@ class NewsletterImporter
         'attachments' => 'attachments',
     ];
 
+    /**
+     * Failed newsletters are tried first in the next run, because they are older. They must not use up the limit,
+     * otherwise a few permanently broken newsletters would block all newer ones.
+     */
+    private const MINIMUM_FAILURE_LIMIT = 10;
+
     public function __construct(
         private readonly ApiConnector $apiConnector,
         private readonly AssetDownloader $assetDownloader,
@@ -48,6 +54,9 @@ class NewsletterImporter
     {
         $result = new ImportResult();
         $stateKey = $options->getStateKey();
+        if (!$options->isEncrypted()) {
+            $this->addWarning($options, $result, 'The base URL starts with "http://", so the API key is sent without encryption. Use "https://".');
+        }
         $knownKeys = $this->newsletterWriter->findImportedKeys($options->importSource);
         $storedCursor = $this->importCursor->get($stateKey);
         // The start date applies to every run: the list starts at the later of the start date and the stored state
@@ -118,8 +127,10 @@ class NewsletterImporter
                 // A full import reads the rest of the list to find the newsletters deleted in Campus Mails
                 continue;
             } else {
-                // Failed newsletters count as well, so that a systematic error does not try all newsletters
-                if ($options->limit > 0 && $result->created + $result->failed >= $options->limit) {
+                // Failed newsletters are limited as well, so that a systematic error does not try all newsletters
+                if ($options->limit > 0
+                    && ($result->created >= $options->limit || $result->failed >= max($options->limit, self::MINIMUM_FAILURE_LIMIT))
+                ) {
                     $result->limitReached = true;
                     if ($options->partial) {
                         break;
@@ -266,7 +277,7 @@ class NewsletterImporter
                     throw new ImportException(sprintf('An entry of "%s" has no URL.', $apiField), 1762862902);
                 }
                 try {
-                    $file = $this->assetDownloader->importFile($url, $asset['filename'] ?? null, $asset['hash'] ?? null, $baseFolder, $subfolderName, $options->downloadDelay);
+                    $file = $this->assetDownloader->importFile($url, $asset['filename'] ?? null, $asset['hash'] ?? null, $baseFolder, $subfolderName, $options);
                 } catch (PermanentDownloadException $e) {
                     // Retrying would block all following runs; the newsletter is imported without this file
                     $this->addWarning($options, $result, sprintf('Newsletter %s: %s The file is missing in TYPO3%s.', $key, $e->getMessage(), isset($asset['expiresAt']) ? ' (expiry date in Campus Mails: ' . $asset['expiresAt'] . ')' : ''));
@@ -287,7 +298,7 @@ class NewsletterImporter
                 continue;
             }
             try {
-                $file = $this->assetDownloader->importFile($url, null, null, $baseFolder, $subfolderName, $options->downloadDelay);
+                $file = $this->assetDownloader->importFile($url, null, null, $baseFolder, $subfolderName, $options);
                 if (!$this->containsFile($filesByField, $file)) {
                     $filesByField['inline_files'][] = $file;
                 }

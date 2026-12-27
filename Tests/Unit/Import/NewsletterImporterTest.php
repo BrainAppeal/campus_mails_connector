@@ -507,25 +507,62 @@ final class NewsletterImporterTest extends UnitTestCase
         self::assertTrue($result->limitReached);
     }
 
+    /**
+     * @return list<array<string, mixed>> list entries of newsletters whose image cannot be downloaded
+     */
+    private function addFailingNewsletters(int $count): array
+    {
+        $this->assetDownloader->method('importFile')->willThrowException(new DownloadException('Download failed with HTTP 503.'));
+        $image = ['images' => [['key' => 'a', 'url' => 'https://mails.example.org/mail/d/a/logo.png']]];
+        return array_map(
+            fn(int $id): array => $this->addNewsletter($id, sprintf('2026-10-%02dT00:00:00+01:00', $id), $image),
+            range(1, $count)
+        );
+    }
+
     #[Test]
-    public function failedNewslettersCountForTheLimit(): void
+    public function failedNewslettersDoNotBlockNewerOnesByTheLimit(): void
     {
         $this->importCursor->method('get')->willReturn(null);
         $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
-        $image = ['images' => [['key' => 'a', 'url' => 'https://mails.example.org/mail/d/a/logo.png']]];
-        $this->setList([
-            $this->addNewsletter(1, '2026-11-01T00:00:00+01:00', $image),
-            $this->addNewsletter(2, '2026-11-02T00:00:00+01:00', $image),
-            $this->addNewsletter(3, '2026-11-03T00:00:00+01:00', $image),
-        ]);
-        $this->assetDownloader->method('importFile')->willThrowException(new DownloadException('Download failed with HTTP 404.'));
+        $this->importCursor->expects(self::never())->method('set');
+        $this->setList([...$this->addFailingNewsletters(3), $this->addNewsletter(20, '2026-11-01T00:00:00+01:00')]);
+
+        $result = $this->subject->run(self::createOptions(limit: 1));
+
+        self::assertSame(3, $result->failed);
+        self::assertSame(1, $result->created);
+        self::assertFalse($result->limitReached);
+    }
+
+    #[Test]
+    public function theLimitStopsTheImportAfterManyFailedNewsletters(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList($this->addFailingNewsletters(12));
         $this->importCursor->expects(self::never())->method('set');
 
         $result = $this->subject->run(self::createOptions(limit: 2));
 
         self::assertSame(0, $result->created);
-        self::assertSame(2, $result->failed);
+        self::assertSame(10, $result->failed);
         self::assertTrue($result->limitReached);
+    }
+
+    #[Test]
+    public function anUnencryptedBaseUrlIsReported(): void
+    {
+        $this->importCursor->method('get')->willReturn(null);
+        $this->newsletterWriter->method('findImportedKeys')->willReturn([]);
+        $this->setList([]);
+        $this->importCursor->expects(self::never())->method('set');
+
+        $result = $this->subject->run(new ImportOptions('http://mails.example.org', 'secret', 5));
+
+        self::assertCount(1, $result->warnings);
+        self::assertSame($result->warnings, $this->loggedMessages);
+        self::assertStringNotContainsString('secret', $result->warnings[0]);
     }
 
     #[Test]

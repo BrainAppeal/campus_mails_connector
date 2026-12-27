@@ -11,7 +11,9 @@ use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriComparator;
+use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
 use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Http\RequestFactory;
 
@@ -37,6 +39,15 @@ class ApiConnector
     private const MAX_RETRY_DELAY = 60;
 
     private const MAX_DOWNLOAD_SIZE = 100 * 1024 * 1024;
+
+    private const MAX_API_RESPONSE_SIZE = 20 * 1024 * 1024;
+
+    private const MAX_REDIRECTS = 5;
+
+    /**
+     * Protects against a list that never ends; with 100 newsletters per page, far more than an instance contains
+     */
+    private const MAX_LIST_PAGES = 1000;
 
     /**
      * Sent with every request, so that Campus Mails can exclude the TYPO3 server from its rate limit
@@ -76,6 +87,9 @@ class ApiConnector
         $url = $options->baseUrl . self::LIST_PATH . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $visitedUrls = [];
         while ($url !== null && !isset($visitedUrls[$url])) {
+            if (count($visitedUrls) >= self::MAX_LIST_PAGES) {
+                throw new ApiException(sprintf('The newsletter list has more than %d pages.', self::MAX_LIST_PAGES), 1798370403);
+            }
             $visitedUrls[$url] = true;
             $data = $this->getJson($url, $options);
             foreach ($data['hydra:member'] ?? [] as $item) {
@@ -100,34 +114,34 @@ class ApiConnector
 
     /**
      * Downloads a public file URL to a local file. The API key is not sent.
+     * Only the hosts of the options are requested, also after redirects.
      *
-     * @param float $delay minimum time in seconds since the previous download; avoids the rate limit of Campus Mails
      * @throws DownloadException
      */
-    public function downloadFile(string $url, string $targetPath, float $delay = 0.0): void
+    public function downloadFile(string $url, string $targetPath, ImportOptions $options): void
     {
         if (!preg_match('#^https?://#i', $url)) {
             throw new DownloadException(sprintf('Invalid file URL "%s".', $url), 1762862501);
         }
-        $remainingDelay = $this->lastDownloadTime + $delay - microtime(true);
+        $this->assertAllowedFileUrl($url, $options);
+        // Avoids the rate limit of Campus Mails
+        $remainingDelay = $this->lastDownloadTime + $options->downloadDelay - microtime(true);
         if ($remainingDelay > 0) {
             $this->wait($remainingDelay);
         }
         try {
             $response = $this->send($url, [
                 'sink' => $targetPath,
-                'on_headers' => static function (ResponseInterface $response): void {
-                    if ((int)$response->getHeaderLine('Content-Length') > self::MAX_DOWNLOAD_SIZE) {
-                        throw new DownloadException('The file is larger than ' . self::MAX_DOWNLOAD_SIZE . ' bytes.', 1762862502);
-                    }
-                },
-                // Responses without "Content-Length" are limited while downloading
-                'progress' => static function (int $expectedBytes, int $downloadedBytes): void {
-                    if ($downloadedBytes > self::MAX_DOWNLOAD_SIZE) {
-                        throw new DownloadException('The file is larger than ' . self::MAX_DOWNLOAD_SIZE . ' bytes.', 1762862510);
-                    }
-                },
-            ]);
+                'allow_redirects' => [
+                    'max' => self::MAX_REDIRECTS,
+                    'on_redirect' => function (RequestInterface $request, ResponseInterface $response, UriInterface $uri) use ($options): void {
+                        $this->assertAllowedFileUrl((string)$uri, $options);
+                    },
+                ],
+            ] + $this->createSizeLimit(
+                self::MAX_DOWNLOAD_SIZE,
+                static fn(int $code): DownloadException => new DownloadException('The file is larger than ' . self::MAX_DOWNLOAD_SIZE . ' bytes.', $code)
+            ));
         } catch (ApiException $e) {
             throw new DownloadException(sprintf('Download of %s failed: %s', $url, $e->getMessage()), 1762862503, $e);
         } finally {
@@ -146,6 +160,42 @@ class ApiConnector
     }
 
     /**
+     * Not permanent, so that the newsletter is imported completely once the host is allowed
+     *
+     * @throws DownloadException
+     */
+    private function assertAllowedFileUrl(string $url, ImportOptions $options): void
+    {
+        if (!$options->isAllowedFileUrl($url)) {
+            throw new DownloadException(sprintf('The file URL %s does not belong to %s. If Campus Mails uses this host for its files, allow it with --file-host.', $url, $options->importSource), 1798370404);
+        }
+    }
+
+    /**
+     * Request options that cancel larger responses, by their header "Content-Length" or while downloading.
+     * Compressed responses are neither requested nor unpacked, because only the transferred bytes are counted.
+     *
+     * @param \Closure(int): \RuntimeException $createException
+     * @return array<string, mixed>
+     */
+    private function createSizeLimit(int $maximumSize, \Closure $createException): array
+    {
+        return [
+            'decode_content' => false,
+            'on_headers' => static function (ResponseInterface $response) use ($maximumSize, $createException): void {
+                if ((int)$response->getHeaderLine('Content-Length') > $maximumSize) {
+                    throw $createException(1762862502);
+                }
+            },
+            'progress' => static function (int $expectedBytes, int $downloadedBytes) use ($maximumSize, $createException): void {
+                if ($downloadedBytes > $maximumSize) {
+                    throw $createException(1762862510);
+                }
+            },
+        ];
+    }
+
+    /**
      * @return array<string, mixed>|null
      * @throws ApiException
      */
@@ -158,7 +208,10 @@ class ApiConnector
             ],
             // Guzzle would send the API key to the target of the redirect, even on another host
             'allow_redirects' => false,
-        ]);
+        ] + $this->createSizeLimit(
+            self::MAX_API_RESPONSE_SIZE,
+            static fn(int $code): ApiException => new ApiException('The response of the Campus Mails API is larger than ' . self::MAX_API_RESPONSE_SIZE . ' bytes.', $code)
+        ));
         $statusCode = $response->getStatusCode();
         if ($statusCode >= 300 && $statusCode < 400) {
             throw new ApiException(sprintf('The Campus Mails API redirected %s (HTTP %d). Check the base URL, redirects are not followed.', $url, $statusCode), 1766401201);
@@ -188,6 +241,7 @@ class ApiConnector
      *
      * @param array<string, mixed> $requestOptions
      * @throws ApiException
+     * @throws DownloadException
      */
     private function send(string $url, array $requestOptions): ResponseInterface
     {
@@ -200,9 +254,9 @@ class ApiConnector
             try {
                 $response = $this->requestFactory->request($url, 'GET', $requestOptions);
             } catch (GuzzleException $e) {
-                // Exceptions thrown in the "on_headers" or "progress" callbacks may be wrapped by Guzzle
+                // Exceptions thrown in the callbacks may be wrapped by Guzzle
                 $previous = $e->getPrevious();
-                if ($previous instanceof DownloadException) {
+                if ($previous instanceof DownloadException || $previous instanceof ApiException) {
                     throw $previous;
                 }
                 throw new ApiException(sprintf('Request to %s failed: %s', $url, $e->getMessage()), 1762862509, $e);

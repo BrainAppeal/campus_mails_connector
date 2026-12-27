@@ -25,6 +25,17 @@ use TYPO3\CMS\Core\Validation\ResultException;
  */
 class AssetDownloader
 {
+    /**
+     * Files are stored publicly, so types that browsers execute on the website (e.g. HTML, XML and JavaScript) are not
+     * allowed. SVG is sanitized by the Core.
+     */
+    private const ALLOWED_FILE_EXTENSIONS = [
+        'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff', 'svg',
+        'pdf', 'txt', 'csv', 'rtf', 'ics', 'vcf', 'epub',
+        'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
+        'zip', 'mp3', 'm4a', 'ogg', 'wav', 'mp4', 'webm',
+    ];
+
     public function __construct(
         private readonly ApiConnector $apiConnector,
         private readonly ResourceFactory $resourceFactory,
@@ -59,10 +70,9 @@ class AssetDownloader
      * the base folder is reused instead; the subfolder is only created, if a new file is stored.
      *
      * @param string|null $expectedSha1 SHA-1 checksum from the API, if known
-     * @param float $downloadDelay minimum time in seconds since the previous download
      * @throws DownloadException
      */
-    public function importFile(string $url, ?string $fileName, ?string $expectedSha1, Folder $baseFolder, string $subfolderName, float $downloadDelay = 0.0): File
+    public function importFile(string $url, ?string $fileName, ?string $expectedSha1, Folder $baseFolder, string $subfolderName, ImportOptions $options): File
     {
         $expectedSha1 = $expectedSha1 !== null ? strtolower(trim($expectedSha1)) : '';
         if ($expectedSha1 !== '' && ($existingFile = $this->findFileBySha1($baseFolder, $expectedSha1)) !== null) {
@@ -70,7 +80,7 @@ class AssetDownloader
         }
         $temporaryPath = GeneralUtility::tempnam('campus_mails_');
         try {
-            $this->apiConnector->downloadFile($url, $temporaryPath, $downloadDelay);
+            $this->apiConnector->downloadFile($url, $temporaryPath, $options);
             $sha1 = (string)sha1_file($temporaryPath);
             if ($expectedSha1 !== '' && !hash_equals($expectedSha1, $sha1)) {
                 throw new DownloadException(sprintf('The checksum of %s does not match (expected %s, got %s).', $url, $expectedSha1, $sha1), 1762862701);
@@ -80,6 +90,9 @@ class AssetDownloader
             }
             $fileName = $this->buildFileName($fileName, $url);
             $fileName = $this->adjustFileExtensionToMimeType($fileName, (string)(new FileInfo($temporaryPath))->getMimeType($fileName));
+            if (!in_array(strtolower(pathinfo($fileName, PATHINFO_EXTENSION)), self::ALLOWED_FILE_EXTENSIONS, true)) {
+                throw new PermanentDownloadException(sprintf('The file type of %s from %s is not allowed.', $fileName, $url), 1798370405);
+            }
             $targetFolder = $baseFolder->hasFolder($subfolderName) ? $baseFolder->getSubfolder($subfolderName) : $baseFolder->createFolder($subfolderName);
             // ResourceStorage::addFile() throws both exceptions below (assureFileAddPermissions(),
             // assureResourceConsistency()), but does not declare them
@@ -105,6 +118,11 @@ class AssetDownloader
             ->where(
                 $queryBuilder->expr()->eq('storage', $queryBuilder->createNamedParameter($baseFolder->getStorage()->getUid(), Connection::PARAM_INT)),
                 $queryBuilder->expr()->eq('sha1', $queryBuilder->createNamedParameter($sha1)),
+                // Versions up to 1.0.3 stored files of all types; sys_file contains the extension as written in the file name
+                $queryBuilder->expr()->in('extension', $queryBuilder->createNamedParameter(
+                    array_merge(self::ALLOWED_FILE_EXTENSIONS, array_map(strtoupper(...), self::ALLOWED_FILE_EXTENSIONS)),
+                    Connection::PARAM_STR_ARRAY
+                )),
                 $queryBuilder->expr()->eq('missing', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT)),
                 $queryBuilder->expr()->like(
                     'identifier',

@@ -11,8 +11,13 @@ use BrainAppeal\CampusMailsConnector\Import\Exception\DownloadException;
 use BrainAppeal\CampusMailsConnector\Import\Exception\PermanentDownloadException;
 use BrainAppeal\CampusMailsConnector\Import\ImportOptions;
 use BrainAppeal\CampusMailsConnector\Tests\Unit\Import\Fixtures\TestableApiConnector;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Log\NullLogger;
 use TYPO3\CMS\Core\Http\RequestFactory;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -39,9 +44,12 @@ final class ApiConnectorTest extends UnitTestCase
         return new TestableApiConnector($requestFactory, new NullLogger());
     }
 
-    private function createOptions(): ImportOptions
+    /**
+     * @param list<string> $fileHosts
+     */
+    private function createOptions(array $fileHosts = []): ImportOptions
     {
-        return new ImportOptions('https://mails.example.org', 'secret', 1);
+        return new ImportOptions('https://mails.example.org', 'secret', 1, fileHosts: $fileHosts);
     }
 
     /**
@@ -181,7 +189,7 @@ final class ApiConnectorTest extends UnitTestCase
     {
         $subject = $this->createSubject([new Response(200)]);
 
-        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target', $this->createOptions());
 
         self::assertSame(['User-Agent' => ApiConnector::USER_AGENT], $this->requests[0]['options']['headers']);
         self::assertSame('/tmp/target', $this->requests[0]['options']['sink']);
@@ -195,7 +203,7 @@ final class ApiConnectorTest extends UnitTestCase
         $this->expectException(PermanentDownloadException::class);
         $this->expectExceptionCode(1762862504);
 
-        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target', $this->createOptions());
     }
 
     #[Test]
@@ -204,7 +212,7 @@ final class ApiConnectorTest extends UnitTestCase
         $subject = $this->createSubject([new Response(503)]);
 
         try {
-            $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+            $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target', $this->createOptions());
             self::fail('No exception thrown');
         } catch (DownloadException $e) {
             self::assertNotInstanceOf(PermanentDownloadException::class, $e);
@@ -216,7 +224,7 @@ final class ApiConnectorTest extends UnitTestCase
     public function downloadFileLimitsTheSizeWhileDownloading(): void
     {
         $subject = $this->createSubject([new Response(200)]);
-        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target', $this->createOptions());
         $progress = $this->requests[0]['options']['progress'];
 
         $this->expectException(DownloadException::class);
@@ -233,7 +241,7 @@ final class ApiConnectorTest extends UnitTestCase
         $this->expectException(PermanentDownloadException::class);
         $this->expectExceptionCode(1762862512);
 
-        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target');
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target', $this->createOptions());
     }
 
     #[Test]
@@ -244,16 +252,17 @@ final class ApiConnectorTest extends UnitTestCase
         $this->expectException(DownloadException::class);
         $this->expectExceptionCode(1762862501);
 
-        $subject->downloadFile('file:///etc/passwd', '/tmp/target');
+        $subject->downloadFile('file:///etc/passwd', '/tmp/target', $this->createOptions());
     }
 
     #[Test]
     public function downloadFileWaitsForTheDelaySinceThePreviousDownload(): void
     {
         $subject = $this->createSubject([new Response(200), new Response(200)]);
+        $options = new ImportOptions('https://mails.example.org', 'secret', 1, downloadDelay: 1.0);
 
-        $subject->downloadFile('https://mails.example.org/mail/d/a/one.png', '/tmp/target', 1.0);
-        $subject->downloadFile('https://mails.example.org/mail/d/a/two.png', '/tmp/target', 1.0);
+        $subject->downloadFile('https://mails.example.org/mail/d/a/one.png', '/tmp/target', $options);
+        $subject->downloadFile('https://mails.example.org/mail/d/a/two.png', '/tmp/target', $options);
 
         // No delay before the first download
         self::assertCount(1, $subject->waits);
@@ -275,5 +284,108 @@ final class ApiConnectorTest extends UnitTestCase
             'createdAt' => ['after' => '2026-10-01T00:00:00+02:00', 'strictly_before' => '2026-11-01T00:00:00+01:00'],
             'mandator' => ['1', '3'],
         ], $query);
+    }
+
+    #[Test]
+    #[TestWith(['https://intern.example.org/mail/d/a/logo.png'])]
+    #[TestWith(['http://127.0.0.1/latest/meta-data/'])]
+    #[TestWith(['https://mails.example.org:8443/mail/d/a/logo.png'])]
+    #[TestWith(['https://mails.example.org@intern.example.org/logo.png'])]
+    public function downloadFileDoesNotRequestOtherHosts(string $url): void
+    {
+        $subject = $this->createSubject([new Response(200)]);
+
+        try {
+            $subject->downloadFile($url, '/tmp/target', $this->createOptions());
+            self::fail('No exception thrown');
+        } catch (DownloadException $e) {
+            // Not permanent, so that the newsletter is imported once the host is allowed
+            self::assertNotInstanceOf(PermanentDownloadException::class, $e);
+            self::assertSame(1798370404, $e->getCode());
+        }
+        self::assertSame([], $this->requests);
+    }
+
+    /**
+     * Uses the redirect handling of Guzzle
+     *
+     * @param list<Response> $responses
+     */
+    private function createSubjectWithClient(array $responses, MockHandler $handler): TestableApiConnector
+    {
+        $handler->append(...$responses);
+        $client = new Client(['handler' => HandlerStack::create($handler)]);
+        $requestFactory = self::createStub(RequestFactory::class);
+        $requestFactory->method('request')->willReturnCallback(
+            static fn(string $url, string $method, array $options): ResponseInterface => $client->request($method, $url, $options)
+        );
+        return new TestableApiConnector($requestFactory, new NullLogger());
+    }
+
+    #[Test]
+    public function downloadFileDoesNotFollowRedirectsToOtherHosts(): void
+    {
+        $handler = new MockHandler();
+        $subject = $this->createSubjectWithClient([new Response(302, ['Location' => 'http://127.0.0.1/secret']), new Response(200)], $handler);
+
+        try {
+            $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', 'php://temp', $this->createOptions());
+            self::fail('No exception thrown');
+        } catch (DownloadException $e) {
+            self::assertSame(1798370404, $e->getCode());
+        }
+        self::assertSame(1, $handler->count(), 'The target of the redirect was requested');
+    }
+
+    #[Test]
+    public function downloadFileFollowsRedirectsToAllowedHosts(): void
+    {
+        $handler = new MockHandler();
+        $subject = $this->createSubjectWithClient([new Response(302, ['Location' => 'https://files.example.org/logo.png']), new Response(200)], $handler);
+
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', 'php://temp', $this->createOptions(['files.example.org']));
+
+        self::assertSame('files.example.org', $handler->getLastRequest()?->getUri()->getHost());
+    }
+
+    #[Test]
+    public function responsesAreNotDecompressedBecauseOnlyTheTransferredBytesAreCounted(): void
+    {
+        $subject = $this->createSubject([new Response(200), self::jsonResponse(['id' => 40])]);
+
+        $subject->downloadFile('https://mails.example.org/mail/d/a/logo.png', '/tmp/target', $this->createOptions());
+        $subject->fetchNewsletter($this->createOptions(), '/api/newsletters/40');
+
+        self::assertFalse($this->requests[0]['options']['decode_content']);
+        self::assertFalse($this->requests[1]['options']['decode_content']);
+    }
+
+    #[Test]
+    public function theSizeOfApiResponsesIsLimited(): void
+    {
+        $subject = $this->createSubject([self::jsonResponse(['id' => 40])]);
+        $subject->fetchNewsletter($this->createOptions(), '/api/newsletters/40');
+        $progress = $this->requests[0]['options']['progress'];
+
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(1762862510);
+
+        $progress(0, 20 * 1024 * 1024 + 1);
+    }
+
+    #[Test]
+    public function anEndlessNewsletterListIsCancelled(): void
+    {
+        $page = 1;
+        $requestFactory = self::createStub(RequestFactory::class);
+        $requestFactory->method('request')->willReturnCallback(static function () use (&$page): Response {
+            return self::jsonResponse(['hydra:member' => [], 'hydra:view' => ['hydra:next' => '/api/newsletters?page=' . ++$page]]);
+        });
+        $subject = new TestableApiConnector($requestFactory, new NullLogger());
+
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(1798370403);
+
+        iterator_to_array($subject->fetchNewsletterList($this->createOptions(), null));
     }
 }
