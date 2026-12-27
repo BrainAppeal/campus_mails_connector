@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BrainAppeal\CampusMailsConnector\Tests\Unit\Controller;
 
+use BrainAppeal\CampusMailsConnector\Access\FolderAccessVoter;
 use BrainAppeal\CampusMailsConnector\Controller\NewsletterController;
 use BrainAppeal\CampusMailsConnector\Domain\Model\Newsletter;
 use BrainAppeal\CampusMailsConnector\Domain\Repository\NewsletterRepository;
@@ -28,7 +29,7 @@ use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class NewsletterControllerTest extends UnitTestCase
 {
-    private function createSubject(string|int|null $storagePid, ?NewsletterRepository $listRepository = null): NewsletterController
+    private function createSubject(string|int|null $storagePid, ?NewsletterRepository $listRepository = null, bool $isAccessGranted = true): NewsletterController
     {
         $newsletter = new Newsletter();
         $newsletter->setPid(20);
@@ -42,7 +43,10 @@ final class NewsletterControllerTest extends UnitTestCase
             $storagePid !== null ? ['persistence' => ['storagePid' => $storagePid]] : []
         );
 
-        $subject = new NewsletterController($listRepository ?? $repository, new NewsletterPageTitleProvider());
+        $folderAccessVoter = self::createStub(FolderAccessVoter::class);
+        $folderAccessVoter->method('isAccessGranted')->willReturnCallback(static fn(int $pid): bool => $pid === 20 && $isAccessGranted);
+
+        $subject = new NewsletterController($listRepository ?? $repository, new NewsletterPageTitleProvider(), $folderAccessVoter);
         $subject->injectConfigurationManager($configurationManager);
         $subject->injectResponseFactory(new ResponseFactory());
         $subject->injectStreamFactory(new StreamFactory());
@@ -75,7 +79,10 @@ final class NewsletterControllerTest extends UnitTestCase
     }
 
     #[Test]
-    public function newslettersOfOtherFoldersAreNotFound(): void
+    #[TestWith(['10', true])]
+    #[TestWith(['20', false])]
+    #[TestWith([null, false])]
+    public function newslettersOfOtherOrProtectedFoldersAreNotFound(?string $storagePid, bool $isAccessGranted): void
     {
         $errorController = self::createStub(ErrorController::class);
         $errorController->method('pageNotFoundAction')->willReturn(new Response(null, 404));
@@ -84,7 +91,7 @@ final class NewsletterControllerTest extends UnitTestCase
         $this->expectException(PropagateResponseException::class);
         $this->expectExceptionCode(1762870101);
 
-        $this->createSubject('10')->htmlAction(7);
+        $this->createSubject($storagePid, null, $isAccessGranted)->htmlAction(7);
     }
 
     #[Test]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BrainAppeal\CampusMailsConnector\Controller;
 
+use BrainAppeal\CampusMailsConnector\Access\FolderAccessVoter;
 use BrainAppeal\CampusMailsConnector\Domain\Model\Newsletter;
 use BrainAppeal\CampusMailsConnector\Domain\Repository\NewsletterRepository;
 use BrainAppeal\CampusMailsConnector\PageTitle\NewsletterPageTitleProvider;
@@ -26,6 +27,7 @@ class NewsletterController extends ActionController
     public function __construct(
         private readonly NewsletterRepository $newsletterRepository,
         private readonly NewsletterPageTitleProvider $pageTitleProvider,
+        private readonly FolderAccessVoter $folderAccessVoter,
     ) {}
 
     /**
@@ -73,12 +75,15 @@ class NewsletterController extends ActionController
     }
 
     /**
-     * @throws PropagateResponseException with "404 Not Found", if the newsletter does not exist, is hidden or belongs to another archive
+     * @throws PropagateResponseException with "404 Not Found", if the newsletter does not exist, is hidden, belongs to another archive or to a folder the visitor may not access
      */
     private function findNewsletter(int $uid): Newsletter
     {
         $newsletter = $uid > 0 ? $this->newsletterRepository->findByUid($uid) : null;
-        if (!$newsletter instanceof Newsletter || !$this->isInStorage($newsletter)) {
+        if (!$newsletter instanceof Newsletter
+            || !$this->isInStorage($newsletter)
+            || !$this->folderAccessVoter->isAccessGranted((int)$newsletter->getPid())
+        ) {
             $this->throwPageNotFound('The newsletter does not exist.', 1762870101);
         }
         $this->addCacheTags(new CacheTag(NewsletterRepository::TABLE . '_' . $newsletter->getUid()));
@@ -96,7 +101,7 @@ class NewsletterController extends ActionController
 
     /**
      * Repository::findByUid() ignores the storage page, so newsletters of other archives would be displayed as well.
-     * Without a configured storage page, all newsletters are allowed.
+     * Without a configured storage page, the newsletters of all folders are allowed that the visitor may access.
      */
     private function isInStorage(Newsletter $newsletter): bool
     {
