@@ -57,7 +57,7 @@ Ohne den Haken bei „nur Newsletter lesen“ darf der Key alle Daten der API le
 ### 2. TYPO3 vorbereiten
 
 1. Die Extension nach der Bereitstellung auf Packagist mit `composer require brainappeal/campus_mails_connector` installieren. Anschließend `vendor/bin/typo3 extension:setup` ausführen.
-2. Einen Ordner (Seitentyp „Ordner“) für die Newsletter-Datensätze anlegen und seine UID notieren.
+2. Einen Ordner (Seitentyp „Ordner“) für die Newsletter-Datensätze anlegen und seine UID notieren. Das Feld mit dem HTML des Newsletters können Personen ohne Adminrechte nur bearbeiten, wenn es in ihrer Benutzergruppe unter *Erlaubte Ausschlussfelder* freigegeben ist.
 3. Den API-Key als Umgebungsvariable `CAMPUS_MAILS_API_KEY` für den Prozess bereitstellen, der den Import ausführt. Bei zeitgesteuerter Ausführung ist das der Scheduler- oder Cron-Prozess. Für die manuelle Ausführung aus dem TYPO3-Backend muss der PHP-Webprozess die Variable ebenfalls erhalten. Eine `.env`-Datei genügt, wenn das Projekt ihre Werte in die Prozessumgebung lädt (der Import liest über `getenv()`). Wird der Key als Scheduler-Option `--api-key` hinterlegt, wird er in der Datenbank gespeichert. TYPO3 14.3 zeigt ihn auch in der Aufgabenübersicht an.
 
 ### 3. Frontend einrichten

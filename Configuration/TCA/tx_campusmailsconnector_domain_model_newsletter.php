@@ -102,6 +102,7 @@ $tca = [
             ],
         ],
         'html' => [
+            'exclude' => true,
             'label' => $ll . '.html',
             'description' => $ll . '.html.description',
             'config' => [
@@ -135,8 +136,11 @@ $tca = [
                 'type' => 'file',
             ],
         ],
+        // "readOnly" only applies to the form. The import finds its records by the fields with "HIDE_FOR_NON_ADMINS",
+        // so the DataHandler must not accept them from editors.
         'cm_import_source' => [
             'exclude' => true,
+            'displayCond' => 'HIDE_FOR_NON_ADMINS',
             'label' => $ll . '.cm_import_source',
             'config' => [
                 'type' => 'input',
@@ -147,6 +151,7 @@ $tca = [
         ],
         'cm_mandator_id' => [
             'exclude' => true,
+            'displayCond' => 'HIDE_FOR_NON_ADMINS',
             'label' => $ll . '.cm_mandator_id',
             'config' => [
                 'type' => 'number',
@@ -167,6 +172,7 @@ $tca = [
         ],
         'cm_import_id' => [
             'exclude' => true,
+            'displayCond' => 'HIDE_FOR_NON_ADMINS',
             'label' => $ll . '.cm_import_id',
             'config' => [
                 'type' => 'number',
@@ -177,6 +183,7 @@ $tca = [
         ],
         'cm_import_key' => [
             'exclude' => true,
+            'displayCond' => 'HIDE_FOR_NON_ADMINS',
             'label' => $ll . '.cm_import_key',
             'config' => [
                 'type' => 'input',
@@ -186,6 +193,7 @@ $tca = [
         ],
         'source_created_at' => [
             'exclude' => true,
+            'displayCond' => 'HIDE_FOR_NON_ADMINS',
             'label' => $ll . '.source_created_at',
             'config' => [
                 'type' => 'datetime',
